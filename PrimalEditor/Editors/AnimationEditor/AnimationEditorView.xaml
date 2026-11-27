@@ -32,6 +32,8 @@
 
         <local:JointHierarchyView DataContext="{Binding SkeletonEditor}" x:Name="jointHierarchy" Margin="0,0,5,5"/>
 
+        <local:NativeGeometryView DataContext="{Binding SkeletonEditor.GeometryEditor}" Grid.Row="0" Grid.Column="1" Margin="0,0,0,5"/>
+
         <Grid Grid.Row="1" Grid.Column="0" Background="{StaticResource Editor.Window.GrayBrush3}" Margin="0,0,5,0">
             <TextBlock Text="Channels" FontSize="16" VerticalAlignment="Top" Margin="5"/>
             <StackPanel Margin="5,45,5,5">

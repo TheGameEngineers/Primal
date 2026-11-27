@@ -77,7 +77,7 @@ class Animation : Asset
         using var reader = new BinaryReader(File.Open(file, FileMode.Open, FileAccess.Read));
 
         ReadAssetFileHeader(reader);
-        SkeletonGuid = GuidExtensions.ReadFromBinary(reader);
+        SkeletonGuid = Guid.ReadFromBinary(reader);
         var dataLength = reader.ReadInt32();
         if (dataLength > 0 && reader.ReadBytes(dataLength) is { } rawData)
         {

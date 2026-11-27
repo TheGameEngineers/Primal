@@ -1,11 +1,13 @@
 ﻿// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+using PrimalEditor.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -49,6 +51,45 @@ class PointsToGeometryConverter : IMultiValueConverter
 
         // Attached once; mutating transform.Matrix updates the GPU/MIL transform
         // without re-running this converter or rebuilding the geometry.
+        geometry.Transform = transform;
+        return geometry;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+class PointsToMarkersConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 3 ||
+            values[0] is not IEnumerable<Point> rawPoints ||
+            values[2] is not MatrixTransform transform)
+        {
+            return Geometry.Empty;
+        }
+
+        using var enumerator = rawPoints.GetEnumerator();
+        if (!enumerator.MoveNext())
+            return Geometry.Empty;
+
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext ctx = geometry.Open())
+        {
+            do
+            {
+                var x = enumerator.Current.X;
+                var y = enumerator.Current.Y;
+
+                ctx.BeginFigure(new(x, y), isFilled: false, isClosed: false);
+                // sub-pixel segment at each point using a 1e-5 offset so WPF's rasterizer
+                // never culls a zero-length segment.
+                ctx.LineTo(new(x + 1e-5, y), isStroked: true, isSmoothJoin: false);
+            }
+            while (enumerator.MoveNext());
+        }
+
         geometry.Transform = transform;
         return geometry;
     }
@@ -257,7 +298,7 @@ class XAxisElement : FrameworkElement
     }
 }
 
-public class YAxisElement : FrameworkElement
+class YAxisElement : FrameworkElement
 {
     public double ScaleY { get; set; } = 1.0;
     public double OffsetY { get; set; }
@@ -413,6 +454,14 @@ partial class AnimationCurveView : UserControl
         DependencyProperty.Register(nameof(TargetHorizontalGridSpacing), typeof(double), typeof(AnimationCurveView),
             new PropertyMetadata(50.0, OnLayoutParameterChanged));
 
+    public static readonly DependencyProperty MinTickSpacingForMarkersProperty =
+    DependencyProperty.Register(nameof(MinTickSpacingForMarkers), typeof(double), typeof(AnimationCurveView),
+        new PropertyMetadata(16.0, OnLayoutParameterChanged));
+
+    public static readonly DependencyProperty MarkersOpacityProperty =
+    DependencyProperty.Register(nameof(MarkersOpacity), typeof(double), typeof(AnimationCurveView),
+        new PropertyMetadata(0.0));
+
     internal IEnumerable<ChartSeries> SeriesSource
     {
         get => (IEnumerable<ChartSeries>)GetValue(SeriesSourceProperty);
@@ -447,6 +496,18 @@ partial class AnimationCurveView : UserControl
     {
         get => (double)GetValue(TargetHorizontalGridSpacingProperty);
         set => SetValue(TargetHorizontalGridSpacingProperty, value);
+    }
+
+    public double MinTickSpacingForMarkers
+    {
+        get => (double)GetValue(MinTickSpacingForMarkersProperty);
+        set => SetValue(MinTickSpacingForMarkersProperty, value);
+    }
+
+    public double MarkersOpacity
+    {
+        get => (double)GetValue(MarkersOpacityProperty);
+        set => SetValue(MarkersOpacityProperty, value);
     }
 
     public MatrixTransform DataToScreenTransform { get; } = new();
@@ -586,6 +647,13 @@ partial class AnimationCurveView : UserControl
     {
         DataToScreenTransform.Matrix = new(_scaleX, 0, 0, -_scaleY, _offsetX, _offsetY);
 
+        var start = MinTickSpacingForMarkers * 0.5;
+        var end = MinTickSpacingForMarkers;
+        var scale = double.Clamp(_scaleX, start, end);
+        var opacity = scale/start - 1;
+        // Set opacity to exactly 0 for XAML visibility trigger to work.
+        MarkersOpacity = opacity.IsTheSameAs(0) ? 0 : opacity;
+
         GridVisual.ScaleX = _scaleX;
         GridVisual.ScaleY = _scaleY;
         GridVisual.OffsetX = _offsetX;
@@ -660,7 +728,7 @@ partial class AnimationCurveView : UserControl
 
     private void OnPlotMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        Point mouse = e.GetPosition(PlotHost);
+        var mouse = e.GetPosition(PlotHost);
         var factor = e.Delta > 0 ? 1.15 : 1.0 / 1.15;
 
         // Horizontal zoom anchored at cursor X, clamped to [1.0, 100.0] px/tick

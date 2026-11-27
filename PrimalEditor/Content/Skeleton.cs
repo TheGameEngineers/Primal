@@ -21,6 +21,7 @@ class Skeleton : Asset
     public IReadOnlyList<string> JointNames => _jointNames.AsReadOnly();
     public IReadOnlyList<int> JointHierarchy => _jointHierarchy.AsReadOnly();
     public IReadOnlyList<Matrix4x4> InverseBindPoses => _inverseBindPoses.AsReadOnly();
+    public Guid OptionalMeshGuid { get; set; }
 
     public override AssetMetadata GetMetadata()
     {
@@ -39,6 +40,7 @@ class Skeleton : Asset
         using var reader = new BinaryReader(File.Open(file, FileMode.Open, FileAccess.Read));
 
         ReadAssetFileHeader(reader);
+        OptionalMeshGuid = Guid.ReadFromBinary(reader);
         var dataLength = reader.ReadInt32();
         if (dataLength > 0 && reader.ReadBytes(dataLength) is { } rawData)
         {
@@ -75,6 +77,7 @@ class Skeleton : Asset
             using (var writer = new BinaryWriter(File.Open(skeletonFileName, FileMode.Create, FileAccess.Write)))
             {
                 WriteAssetFileHeader(writer);
+                OptionalMeshGuid.WriteToBinary(writer);
                 writer.Write(_rawData.Length);
                 writer.Write(_rawData);
             }
@@ -153,10 +156,10 @@ class Skeleton : Asset
         Load(assetInfo.FullPath);
     }
 
-    public Skeleton(byte[] data) : this()
+    public Skeleton(byte[] data, Guid optionalMeshGuid = default) : this()
     {
         Debug.Assert(data?.Length > 0);
         UnpackJointData(data);
+        OptionalMeshGuid = optionalMeshGuid;
     }
-
 }
