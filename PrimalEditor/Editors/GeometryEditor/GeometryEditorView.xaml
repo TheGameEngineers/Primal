@@ -81,7 +81,7 @@
                             <Image Source="{Binding AmbientLight.EnvMap.Icon}" HorizontalAlignment="Left">
                                 <Image.Clip>
                                     <RectangleGeometry Rect="{Binding Child, RelativeSource={RelativeSource AncestorType={x:Type Border}}, Converter={StaticResource imageToRectConverter}}"
-                                           RadiusX="3" RadiusY="3"/>
+                                                       RadiusX="3" RadiusY="3"/>
                                 </Image.Clip>
                             </Image>
                         </Border>
@@ -114,7 +114,7 @@
             </StackPanel>
 
             <GridSplitter Width="5" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="{StaticResource Editor.Window.GrayBrush1}"/>
-            <utl:RenderSurfaceView x:Name="sv" Grid.Column="2" KeyDown="OnRenderSurfaceView_KeyDown"/>
+            <ed:NativeGeometryView Grid.Column="2"/>
         </Grid>
     </DockPanel>
 </UserControl>

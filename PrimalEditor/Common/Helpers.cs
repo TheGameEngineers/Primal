@@ -38,11 +38,14 @@ static class GuidExtensions
         writer.Write(bytes);
     }
 
-    public static Guid ReadFromBinary(BinaryReader reader)
+    extension(Guid)
     {
-        var size = reader.ReadInt32();
-        var bytes = reader.ReadBytes(size);
-        return new(bytes);
+        public static Guid ReadFromBinary(BinaryReader reader)
+        {
+            var size = reader.ReadInt32();
+            var bytes = reader.ReadBytes(size);
+            return new(bytes);
+        }
     }
 }
 
@@ -231,39 +234,39 @@ static class VisualExtensions
 {
     public static T FindVisualParent<T>(this DependencyObject depObject) where T : DependencyObject
     {
-        if (depObject is not Visual) return null;
+            if (depObject is not Visual) return null;
 
-        var parent = VisualTreeHelper.GetParent(depObject);
-        while (parent != null)
-        {
-            if (parent is T type)
+            var parent = VisualTreeHelper.GetParent(depObject);
+            while (parent != null)
             {
-                return type;
+                if (parent is T type)
+                {
+                    return type;
+                }
+                parent = VisualTreeHelper.GetParent(parent);
             }
-            parent = VisualTreeHelper.GetParent(parent);
+            return null;
         }
-        return null;
-    }
 
     public static T FindVisualChild<T>(this DependencyObject depObj) where T : DependencyObject
-    {
-        if (depObj is not Visual) return null;
-
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(depObj); i++)
         {
-            var child = VisualTreeHelper.GetChild(depObj, i);
+            if (depObj is not Visual) return null;
 
-            var result = (child as T) ?? FindVisualChild<T>(child);
-            if (result != null) return result;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(depObj); i++)
+            {
+                var child = VisualTreeHelper.GetChild(depObj, i);
+
+                var result = (child as T) ?? FindVisualChild<T>(child);
+                if (result != null) return result;
+            }
+            return null;
         }
-        return null;
     }
-}
 
 static class ContentHelper
 {
     public static string[] MeshFileExtensions { get; } = [".fbx"];
-    public static string[] ImageFileExtensions { get; } = [".bmp", ".png", ".jpg", ".jpeg", ".jfif",".tiff", ".tif", ".tga", ".dds", ".hdr"];
+    public static string[] ImageFileExtensions { get; } = [".bmp", ".png", ".jpg", ".jpeg", ".jfif", ".tiff", ".tif", ".tga", ".dds", ".hdr"];
     public static string[] AudioFileExtensions { get; } = [".ogg", ".wav"];
 
     public static string GetRandomString(int length = 8)

@@ -115,7 +115,7 @@ abstract class Asset : ViewModelBase
         var info = new AssetInfo
         {
             Type = (AssetType)reader.ReadInt32(),
-            Guid = GuidExtensions.ReadFromBinary(reader),
+            Guid = Guid.ReadFromBinary(reader),
             ImportDate = DateTime.FromBinary(reader.ReadInt64())
         };
         var hashSize = reader.ReadInt32();

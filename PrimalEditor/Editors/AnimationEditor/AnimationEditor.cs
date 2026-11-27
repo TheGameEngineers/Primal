@@ -166,7 +166,7 @@ class AnimationEditor : ViewModelBase, IAssetEditor
             await Task.Run(() => animation.Load(info.FullPath));
             Animation = animation;
             var skeletonInfo = AssetRegistry.GetAssetInfo(animation.SkeletonGuid);
-            await SkeletonEditor.SetAsset(skeletonInfo);
+            await SkeletonEditor.SetAsset(skeletonInfo);            
             ShowChannelsForJoint(0, AnimationChannels.PositionX);
         }
         catch (Exception ex)

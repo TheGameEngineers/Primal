@@ -337,7 +337,7 @@ _addCurrentDirectory:
             switch (info.Type)
             {
                 case AssetType.Animation: 
-                    editor = OpenEditorPanel<AnimationEditorView>(info, "Animation Editor", false);
+                    editor = OpenEditorPanel<AnimationEditorView>(info, "Animation Editor", true);
                     break;
                 case AssetType.Audio: break;
                 case AssetType.Material: break;
@@ -345,7 +345,7 @@ _addCurrentDirectory:
                     editor = OpenEditorPanel<GeometryEditorView>(info, "Geometry Editor", true);
                     break;
                 case AssetType.Skeleton:
-                    editor = OpenEditorPanel<SkeletonEditorView>(info, "Skeleton Editor", false);
+                    editor = OpenEditorPanel<SkeletonEditorView>(info, "Skeleton Editor", true);
                     break;
                 case AssetType.Texture:
                     editor = OpenEditorPanel<TextureEditorView>(info, "Texture Editor", false);

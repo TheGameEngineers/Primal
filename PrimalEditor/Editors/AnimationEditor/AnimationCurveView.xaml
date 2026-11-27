@@ -12,6 +12,7 @@
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.Resources>
         <local:PointsToGeometryConverter x:Key="PointsToGeometryConverter" />
+        <local:PointsToMarkersConverter x:Key="PointsToMarkersConverter" />
     </UserControl.Resources>
 
     <Border Background="{StaticResource Editor.Window.GrayBrush2}">
@@ -42,7 +43,7 @@
                 <!-- Grid Lines -->
                 <local:PlotGridElement x:Name="GridVisual" GridBrush="{StaticResource Editor.Window.GrayBrush3}"/>
 
-                <!-- Series Lines (Declarative XAML ItemsControl + Path) -->
+                <!-- Series Lines  -->
                 <ItemsControl ItemsSource="{Binding SeriesSource, ElementName=Root}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -51,16 +52,40 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Path Stroke="{Binding Stroke}" StrokeThickness="{Binding StrokeThickness}"
-                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                <Path.Data>
-                                    <MultiBinding Converter="{StaticResource PointsToGeometryConverter}">
-                                        <Binding Path="Points" />
-                                        <Binding Path="PointsRevision" />
-                                        <Binding Path="DataToScreenTransform" ElementName="Root" Mode="OneTime"/>
-                                    </MultiBinding>
-                                </Path.Data>
-                            </Path>
+                            <Grid>
+                                <!-- Lines -->
+                                <Path Stroke="{Binding Stroke}" StrokeThickness="{Binding StrokeThickness}"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                    <Path.Data>
+                                        <MultiBinding Converter="{StaticResource PointsToGeometryConverter}">
+                                            <Binding Path="Points" />
+                                            <Binding Path="PointsRevision" />
+                                            <Binding Path="DataToScreenTransform" ElementName="Root" Mode="OneTime"/>
+                                        </MultiBinding>
+                                    </Path.Data>
+                                </Path>
+
+                                <!-- 3x3 Pixel Square Markers -->
+                                <Path Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="3" StrokeStartLineCap="Square"
+                                      StrokeEndLineCap="Square" Opacity="{Binding MarkersOpacity, ElementName=Root}">
+                                    <Path.Style>
+                                        <Style TargetType="{x:Type Path}">
+                                            <Style.Triggers>
+                                                <Trigger Property="Opacity" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                    <Path.Data>
+                                        <MultiBinding Converter="{StaticResource PointsToMarkersConverter}">
+                                            <Binding Path="Points" />
+                                            <Binding Path="PointsRevision" />
+                                            <Binding Path="DataToScreenTransform" ElementName="Root" Mode="OneTime" />
+                                        </MultiBinding>
+                                    </Path.Data>
+                                </Path>
+                            </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

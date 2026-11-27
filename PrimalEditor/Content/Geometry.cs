@@ -620,7 +620,7 @@ class Geometry : Asset
                     {
                         hasMeshData = lod.Meshes.Any(static m => m.VertexCount > 0);
                         LODToBinary(lod, writer, out var hash);
-                        var files = TrySaveJointData(lod, meshFileName);
+                        var files = TrySaveJointData(lod, meshFileName, Guid);
                         var skeletonGuid = TryGetAssetInfo(files?.FirstOrDefault() ?? string.Empty)?.Guid ?? Guid.Empty;
                         Debug.Assert(files.Count() < 2); // 0 or 1 skeleton per LOD
                         savedFiles.AddRange(files);
@@ -661,7 +661,7 @@ class Geometry : Asset
         return savedFiles;
     }
 
-    private IEnumerable<string> TrySaveJointData(MeshLOD lod, string meshFileName)
+    private IEnumerable<string> TrySaveJointData(MeshLOD lod, string meshFileName, Guid meshGuid)
     {
         if (_skeletons.TryGetValue(lod, out var rawData))
         {
@@ -670,7 +670,7 @@ class Geometry : Asset
 
             try
             {
-                var skeleton = new Skeleton(rawData);
+                var skeleton = new Skeleton(rawData, meshGuid);
                 var skeletonFileName = ContentHelper.SanitizeFileName($"{path}{fileName}_joints") + AssetFileExtension;
                 return skeleton.Save(skeletonFileName);
             }

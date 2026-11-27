@@ -127,6 +127,8 @@ class SkeletonEditor : ViewModelBase, IAssetEditor
         }
     }
 
+    public GeometryEditor GeometryEditor { get; } = new();
+
     public bool CheckAssetGuid(Guid guid) => _assetGuid == guid;
 
     public async Task SetAsset(AssetInfo info)
@@ -141,6 +143,8 @@ class SkeletonEditor : ViewModelBase, IAssetEditor
             await Task.Run(() => skeleton = new(info));
             Skeleton = skeleton;
             SkeletonData = new(Skeleton);
+            var meshInfo = AssetRegistry.GetAssetInfo(Skeleton.OptionalMeshGuid) ?? DefaultAssets.DefaultGeometry;
+            await GeometryEditor.SetAsset(meshInfo);
         }
         catch (Exception ex)
         {

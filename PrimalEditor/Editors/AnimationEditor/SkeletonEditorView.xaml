@@ -64,5 +64,6 @@
             </DockPanel>
         </Grid>
         <GridSplitter VerticalAlignment="Stretch" HorizontalAlignment="Right" Width="5" Background="Transparent"/>
+        <local:NativeGeometryView DataContext="{Binding GeometryEditor}" Grid.Column="1"/>
     </Grid>
 </UserControl>

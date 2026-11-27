@@ -368,6 +368,7 @@ class MeshRenderer : ViewModelBase
 
 class GeometryEditor : ViewModelBase, IAssetEditor
 {
+    private static int _lightSetCounter;
     private readonly GameEntity _entity;
     public Components.AmbientLight AmbientLight { get; }
 
@@ -524,8 +525,9 @@ class GeometryEditor : ViewModelBase, IAssetEditor
         }
 
         var componentId = _entity.GetComponent<Components.Geometry>().GetComponentId();
-        LightSetKey = LightSet.AddLightSet(info.Guid.ToString(), false);
-        AmbientLight.LightSetKey = info.Guid.ToString();
+        var keyString = $"{info.Guid}{_lightSetCounter++}";
+        LightSetKey = LightSet.AddLightSet(keyString, false);
+        AmbientLight.LightSetKey = keyString;
         GeometryChanged?.Invoke(this, componentId);
     }
 
@@ -584,7 +586,8 @@ class GeometryEditor : ViewModelBase, IAssetEditor
     public GeometryEditor()
     {
         _entity = new(Project.Current.ActiveScene) { IsActive = true, IsEnabled = true };
-        LightSet.AddLightSet(nameof(GeometryEditor), false);
-        AmbientLight = new(Project.Current.ActiveScene, nameof(GeometryEditor)) { IsActive = true, IsEnabled = true };
+        var lightSetKey = $"{nameof(GeometryEditor)}{_lightSetCounter++}";
+        LightSet.AddLightSet(lightSetKey, false);
+        AmbientLight = new(Project.Current.ActiveScene, lightSetKey) { IsActive = true, IsEnabled = true };
     }
 }
