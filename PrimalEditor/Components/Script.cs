@@ -17,7 +17,7 @@ class Script(GameEntity owner) : Component(owner)
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -35,7 +35,7 @@ sealed class MSScript : MSComponent<Script>
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }

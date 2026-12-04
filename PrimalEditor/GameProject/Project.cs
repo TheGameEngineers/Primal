@@ -59,7 +59,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(BuildConfig));
+                OnPropertyChanged();
             }
         }
     }
@@ -75,7 +75,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AvailableScripts));
+                OnPropertyChanged();
             }
         }
     }
@@ -94,7 +94,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ActiveScene));
+                OnPropertyChanged();
             }
         }
     }

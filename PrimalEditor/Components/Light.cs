@@ -127,7 +127,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
                     }
                     Debug.Assert(ID.IsValid(LightId));
                 }
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     } = lightSetKey;
@@ -165,7 +165,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Intensity));
+                OnPropertyChanged();
             }
         }
     } = 1f;
@@ -179,7 +179,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Color));
+                OnPropertyChanged();
             }
         }
     } = Colors.White;
@@ -216,7 +216,7 @@ class PointLight : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Attenuation));
+                OnPropertyChanged();
             }
         }
     } = new(1f, 0f, 0f);
@@ -230,7 +230,7 @@ class PointLight : Light
             if (!field.IsTheSameAs(value) && value > 0f)
             {
                 field = value;
-                OnPropertyChanged(nameof(Range));
+                OnPropertyChanged();
             }
         }
     } = 1f;
@@ -254,7 +254,7 @@ class Spotlight(Scene scene, string lightSetKey) : PointLight(scene, LightType.S
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Umbra));
+                OnPropertyChanged();
             }
         }
     } = 30f;
@@ -269,7 +269,7 @@ class Spotlight(Scene scene, string lightSetKey) : PointLight(scene, LightType.S
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Penumbra));
+                OnPropertyChanged();
             }
         }
     } = 60f;
@@ -292,7 +292,7 @@ class AmbientLight(Scene scene, string lightSetKey) : Light(scene, LightType.Amb
             if (value != null && field?.Guid != value.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(EnvMap));
+                OnPropertyChanged();
             }
         }
     } = Texture.DefaultSpecularIBL;
@@ -425,7 +425,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     }
@@ -438,7 +438,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightType));
+                OnPropertyChanged();
             }
         }
     }
@@ -451,7 +451,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Intensity));
+                OnPropertyChanged();
             }
         }
     }
@@ -464,7 +464,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorR));
+                OnPropertyChanged();
             }
         }
     }
@@ -477,7 +477,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorG));
+                OnPropertyChanged();
             }
         }
     }
@@ -490,7 +490,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorB));
+                OnPropertyChanged();
             }
         }
     }
@@ -612,7 +612,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Range));
+                OnPropertyChanged();
             }
         }
     }
@@ -625,7 +625,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationA));
+                OnPropertyChanged();
             }
         }
     }
@@ -638,7 +638,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationB));
+                OnPropertyChanged();
             }
         }
     }
@@ -651,7 +651,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationC));
+                OnPropertyChanged();
             }
         }
     }
@@ -759,7 +759,7 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Umbra));
+                OnPropertyChanged();
             }
         }
     }
@@ -777,7 +777,7 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Penumbra));
+                OnPropertyChanged();
             }
         }
     }

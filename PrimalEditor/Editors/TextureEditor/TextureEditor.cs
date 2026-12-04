@@ -46,7 +46,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(State));
+                OnPropertyChanged();
             }
         }
     }
@@ -61,7 +61,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CanSaveChanges));
+                OnPropertyChanged();
             }
         }
     }
@@ -75,7 +75,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isRedChannelSelected != value)
             {
                 _isRedChannelSelected = value;
-                OnPropertyChanged(nameof(IsRedChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -90,7 +90,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isGreenChannelSelected != value)
             {
                 _isGreenChannelSelected = value;
-                OnPropertyChanged(nameof(IsGreenChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -105,7 +105,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isBlueChannelSelected != value)
             {
                 _isBlueChannelSelected = value;
-                OnPropertyChanged(nameof(IsBlueChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -120,7 +120,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isAlphaChannelSelected != value)
             {
                 _isAlphaChannelSelected = value;
-                OnPropertyChanged(nameof(IsAlphaChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -150,7 +150,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
                 {
                     IAssetImportSettings.CopyImportSettings(field.ImportSettings, ImportSettings);
                 }
-                OnPropertyChanged(nameof(Texture));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -173,7 +173,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ArrayIndex));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -190,7 +190,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             {
                 field = value;
                 DepthIndex = _depthIndex;
-                OnPropertyChanged(nameof(MipIndex));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(MaxDepthIndex));
                 SetSelectedBitmap();
                 SetImageChannels();
@@ -208,7 +208,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_depthIndex != value)
             {
                 _depthIndex = value;
-                OnPropertyChanged(nameof(DepthIndex));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -224,7 +224,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_cubeMap != value)
             {
                 _cubeMap = value;
-                OnPropertyChanged(nameof(CubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -237,7 +237,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ViewAsCubeMap));
+                OnPropertyChanged();
             }
         }
     } = true;

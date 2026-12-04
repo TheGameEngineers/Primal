@@ -109,7 +109,7 @@ class SkeletonEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Skeleton));
+                OnPropertyChanged();
             }
         }
     }
@@ -122,7 +122,7 @@ class SkeletonEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(SkeletonData));
+                OnPropertyChanged();
             }
         }
     }

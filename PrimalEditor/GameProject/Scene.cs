@@ -33,7 +33,7 @@ class Scene : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -48,7 +48,7 @@ class Scene : ViewModelBase
             {
                 field = value;
                 SetActiveGameEntities(field);
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }
@@ -69,7 +69,7 @@ class Scene : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     } = LightSet.DefaultKey;

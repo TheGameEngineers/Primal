@@ -31,7 +31,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsHighlighted));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Diffuse));
             }
         }
@@ -45,7 +45,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsIsolated));
+                OnPropertyChanged();
             }
         }
     }
@@ -58,7 +58,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Specular));
+                OnPropertyChanged();
             }
         }
     } = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#ff111111"));
@@ -71,7 +71,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Diffuse));
+                OnPropertyChanged();
             }
         }
     } = Brushes.White;
@@ -101,7 +101,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CameraDirection));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, -10);
@@ -116,7 +116,7 @@ class MeshRenderer : ViewModelBase
                 field = value;
                 CameraDirection = new Vector3D(-value.X, -value.Y, -value.Z);
                 OnPropertyChanged(nameof(OffsetCameraPosition));
-                OnPropertyChanged(nameof(CameraPosition));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, 10);
@@ -130,7 +130,7 @@ class MeshRenderer : ViewModelBase
             {
                 field = value;
                 OnPropertyChanged(nameof(OffsetCameraPosition));
-                OnPropertyChanged(nameof(CameraTarget));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, 0);
@@ -146,7 +146,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(KeyLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ffaeaeae");
@@ -159,7 +159,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(SkyLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff111b30");
@@ -172,7 +172,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GroundLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff3f2f1e");
@@ -185,7 +185,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AmbientLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff3b3b3b");
@@ -198,7 +198,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -211,7 +211,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(VertexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -384,7 +384,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(State));
+                OnPropertyChanged();
             }
         }
     }
@@ -401,7 +401,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Geometry));
+                OnPropertyChanged();
             }
         }
     }
@@ -414,7 +414,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryMetadata));
+                OnPropertyChanged();
             }
         }
     }
@@ -428,7 +428,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MeshRenderer));
+                OnPropertyChanged();
                 var lods = Geometry.GetLODGroup().LODs;
                 MaxLODIndex = (lods.Count > 0) ? lods.Count - 1 : 0;
                 OnPropertyChanged(nameof(MaxLODIndex));
@@ -453,7 +453,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AutoLOD));
+                OnPropertyChanged();
             }
         }
     } = true;
@@ -470,7 +470,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LODIndex));
+                OnPropertyChanged();
                 MeshRenderer = new MeshRenderer(lods[value], GeometryMetadata.LODs[LODIndex], MeshRenderer);
             }
         }

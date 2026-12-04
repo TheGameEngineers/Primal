@@ -140,7 +140,7 @@ class ContentBrowser : ViewModelBase, IDisposable
                 {
                     _ = GetFolderContent();
                 }
-                OnPropertyChanged(nameof(SelectedFolder));
+                OnPropertyChanged();
             }
         }
     }

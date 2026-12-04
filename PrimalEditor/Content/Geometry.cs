@@ -65,7 +65,7 @@ class MeshInfo : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged();
             }
         }
     }
@@ -99,7 +99,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ElementSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -112,7 +112,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(VertexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -125,7 +125,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -138,7 +138,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -151,7 +151,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -175,7 +175,7 @@ class MeshLOD : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -188,7 +188,7 @@ class MeshLOD : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(LodThreshold));
+                OnPropertyChanged();
             }
         }
     }
@@ -206,7 +206,7 @@ class LODGroup : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -224,7 +224,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CalculateNormals));
+                OnPropertyChanged();
             }
         }
     }
@@ -237,7 +237,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CalculateTangents));
+                OnPropertyChanged();
             }
         }
     }
@@ -250,7 +250,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(SmoothingAngle));
+                OnPropertyChanged();
             }
         }
     }
@@ -263,7 +263,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ReverseHandedness));
+                OnPropertyChanged();
             }
         }
     }
@@ -276,7 +276,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportEmbeddedTextures));
+                OnPropertyChanged();
             }
         }
     }
@@ -289,7 +289,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportAnimations));
+                OnPropertyChanged();
             }
         }
     }
@@ -302,7 +302,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CoalesceMeshes));
+                OnPropertyChanged();
             }
         }
     }
