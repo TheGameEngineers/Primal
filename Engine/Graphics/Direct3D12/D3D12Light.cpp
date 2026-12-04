@@ -46,19 +46,19 @@ public:
     light_set() = default;
     light_set(light_set&& o)
         : _owners{ std::move(o._owners) },
-          _non_cullable_lights{ std::move(o._non_cullable_lights) },
-          _non_cullable_owners{ std::move(o._non_cullable_owners) },
-          _cullable_lights{ std::move(o._cullable_lights) },
-          _culling_info{ std::move(o._culling_info) },
-          _bounding_spheres{ std::move(o._bounding_spheres) },
-          _cullable_entity_ids{ std::move(o._cullable_entity_ids) },
-          _cullable_owners{ std::move(o._cullable_owners) },
-          _dirty_bits{ std::move(o._dirty_bits) },
-          _transform_flags_cache{ std::move(o._transform_flags_cache) },
-          _enabled_light_count{ o._enabled_light_count },
-          _something_is_dirty{ o._something_is_dirty },
-          _ambient_light{ o._ambient_light },
-          _ambient_light_id{ o._ambient_light_id }
+        _non_cullable_lights{ std::move(o._non_cullable_lights) },
+        _non_cullable_owners{ std::move(o._non_cullable_owners) },
+        _cullable_lights{ std::move(o._cullable_lights) },
+        _culling_info{ std::move(o._culling_info) },
+        _bounding_spheres{ std::move(o._bounding_spheres) },
+        _cullable_entity_ids{ std::move(o._cullable_entity_ids) },
+        _cullable_owners{ std::move(o._cullable_owners) },
+        _dirty_bits{ std::move(o._dirty_bits) },
+        _transform_flags_cache{ std::move(o._transform_flags_cache) },
+        _enabled_light_count{ o._enabled_light_count },
+        _something_is_dirty{ o._something_is_dirty },
+        _ambient_light{ o._ambient_light },
+        _ambient_light_id{ o._ambient_light_id }
     {
         o._enabled_light_count = 0;
         o._something_is_dirty = 0;
@@ -121,7 +121,7 @@ public:
             params.Color = info.color;
             params.Intensity = info.intensity;
 
-            light_owner owner{ game_entity::entity_id{info.entity_id}, index, info.type, info.is_enabled };
+            light_owner owner{ game_entity::entity_id{ info.entity_id }, index, info.type, info.is_enabled };
             const light_id id{ _owners.add(owner) };
             _non_cullable_owners[index] = id;
 
@@ -176,7 +176,7 @@ public:
 
             add_cullable_light_parameters(info, index);
             add_light_culling_info(info, index);
-            const light_id id{ _owners.add(light_owner{game_entity::entity_id{info.entity_id}, index, info.type, info.is_enabled}) };
+            const light_id id{ _owners.add(light_owner{ game_entity::entity_id{ info.entity_id }, index, info.type, info.is_enabled }) };
             _cullable_entity_ids[index] = _owners[id].entity_id;
             _cullable_owners[index] = id;
             make_dirty(index);
@@ -222,7 +222,7 @@ public:
             const light_owner& owner{ _owners[id] };
             if (owner.is_enabled)
             {
-                const game_entity::entity entity{ game_entity::entity_id{owner.entity_id} };
+                const game_entity::entity entity{ game_entity::entity_id{ owner.entity_id } };
                 hlsl::DirectionalLightParameters& params{ _non_cullable_lights[owner.data_index] };
                 params.Direction = entity.front();
             }
@@ -428,6 +428,10 @@ public:
             assert(index < _non_cullable_lights.size());
             return _non_cullable_lights[index].Intensity;
         }
+        else if (owner.type == graphics::light::ambient)
+        {
+            return _ambient_light.Intensity;
+        }
 
         assert(_owners[_cullable_owners[index]].data_index == index);
         assert(index < _cullable_lights.size());
@@ -576,7 +580,7 @@ private:
 
     void update_transform(u32 index)
     {
-        const game_entity::entity entity{ game_entity::entity_id{_cullable_entity_ids[index]} };
+        const game_entity::entity entity{ game_entity::entity_id{ _cullable_entity_ids[index] } };
         hlsl::LightParameters& params{ _cullable_lights[index] };
         params.Position = entity.position();
 
@@ -732,7 +736,7 @@ public:
 
         if (non_cullable_light_count)
         {
-            const u32 needed_size{ non_cullable_light_count * sizeof(hlsl::DirectionalLightParameters) };
+            const u32 needed_size{ non_cullable_light_count * (u32)sizeof(hlsl::DirectionalLightParameters) };
             const u32 current_size{ _buffers[light_buffer::non_cullable_light].buffer.size() };
 
             if (current_size < needed_size)
@@ -741,7 +745,7 @@ public:
             }
 
             set.non_cullable_lights((hlsl::DirectionalLightParameters *const)_buffers[light_buffer::non_cullable_light].cpu_address,
-                                    _buffers[light_buffer::non_cullable_light].buffer.size());
+                _buffers[light_buffer::non_cullable_light].buffer.size());
         }
 
         // Update cullable light buffers
@@ -749,16 +753,16 @@ public:
 
         if (cullable_light_count)
         {
-            const u32 needed_light_buffer_size{ cullable_light_count * sizeof(hlsl::LightParameters) };
-            const u32 needed_culling_buffer_size{ cullable_light_count * sizeof(hlsl::LightCullingLightInfo) };
-            const u32 needed_spheres_buffer_size{ cullable_light_count * sizeof(hlsl::Sphere) };
+            const u32 needed_light_buffer_size{ cullable_light_count * (u32)sizeof(hlsl::LightParameters) };
+            const u32 needed_culling_buffer_size{ cullable_light_count * (u32)sizeof(hlsl::LightCullingLightInfo) };
+            const u32 needed_spheres_buffer_size{ cullable_light_count * (u32)sizeof(hlsl::Sphere) };
             const u32 current_light_buffer_size{ _buffers[light_buffer::cullable_light].buffer.size() };
 
             bool buffers_resized{ false };
             if (current_light_buffer_size < needed_light_buffer_size)
             {
                 // NOTE: we create buffers about 150% larger than needed to avoid recreating them
-                //       everytime a few lights are added.
+                //       every time a few lights are added.
                 resize_buffer(light_buffer::cullable_light, (needed_light_buffer_size * 3) >> 1);
                 resize_buffer(light_buffer::culling_info, (needed_culling_buffer_size * 3) >> 1);
                 resize_buffer(light_buffer::bounding_spheres, (needed_spheres_buffer_size * 3) >> 1);
@@ -840,9 +844,9 @@ private:
 
         _buffers[type].buffer = d3d12_buffer{ constant_buffer::get_default_init_info(size), true };
         NAME_D3D12_OBJECT_INDEXED(_buffers[type].buffer.buffer(), core::current_frame_index(),
-                                  type == light_buffer::non_cullable_light ? L"Non-cullable Light Buffer" :
-                                  type == light_buffer::cullable_light ? L"Cullable Light Buffer" :
-                                  type == light_buffer::culling_info ? L"Light Culling Info Buffer" : L"Bounding Spheres Buffer");
+            type == light_buffer::non_cullable_light ? L"Non-cullable Light Buffer" :
+            type == light_buffer::cullable_light ? L"Cullable Light Buffer" :
+            type == light_buffer::culling_info ? L"Light Culling Info Buffer" : L"Bounding Spheres Buffer");
 
         D3D12_RANGE range{};
         DXCall(_buffers[type].buffer.buffer()->Map(0, &range, (void**)(&_buffers[type].cpu_address)));

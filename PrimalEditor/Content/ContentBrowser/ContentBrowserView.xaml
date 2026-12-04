@@ -358,9 +358,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </Button.Style>
-                            <Button.Content>
-                                <Image Source="pack://application:,,,/Resources/ContentBrowser/OpenImportCfg.png"/>
-                            </Button.Content>
+                            <Image Source="pack://application:,,,/Resources/ContentBrowser/OpenImportCfg.png"/>
                         </Button>
                         <ToggleButton Padding="1" Focusable="False" x:Name="listViewToggle" Width="24"
                                       Style="{StaticResource ListViewToggleButtonStyle}" d:IsChecked="True"/>

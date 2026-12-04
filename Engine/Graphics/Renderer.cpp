@@ -29,7 +29,6 @@ struct light_mutation_cache
         intensity_flag | range_flag | is_enabled_flag
     };
 
-    u64         light_set_key{};
     math::v3    color;
     math::v3    attenuation;
     math::v2    cone_angles;
@@ -63,11 +62,13 @@ struct camera_mutation_cache
     u8          flags;
 };
 
+using light_set_cache = std::unordered_map<u64, utl::mutation_cache<light_mutation_cache, light_id>>;
+
 platform_interface                                      gfx{};
 std::unordered_map<id::id_type, light>                  light_id_map{};
 std::unordered_map<id::id_type, camera>                 camera_id_map{};
 
-utl::mutation_cache<light_mutation_cache, light_id>     light_cache{};
+light_set_cache                                         light_cache{};
 utl::mutation_cache<camera_mutation_cache, camera_id>   camera_cache{};
 
 bool
@@ -169,11 +170,13 @@ void
 create_light_set(u64 light_set_key)
 {
     gfx.light.create_light_set(light_set_key);
+    light_cache[light_set_key] = utl::mutation_cache<light_mutation_cache, light_id>{};
 }
 void
 remove_light_set(u64 light_set_key)
 {
     gfx.light.remove_light_set(light_set_key);
+    light_cache.erase(light_set_key);
 }
 
 light
@@ -209,55 +212,57 @@ get_light(id::id_type entity_id)
 void
 update_lights()
 {
-    light_mutation_cache* cache{ nullptr };
-    u32 count{};
-    light_cache.get_cache_array(&cache, &count);
-
-    if (!count) return;
-
-    assert(cache);
-
-    for (u32 i{ 0 }; i < count; ++i)
+    for (auto& [light_set_key, set_cache] : light_cache)
     {
-        const light_mutation_cache c{ cache[i] };
-        assert(light(c.id, c.light_set_key).is_valid());
+        light_mutation_cache* cache{ nullptr };
+        u32 count{};
+        set_cache.get_cache_array(&cache, &count);
 
-        if (c.flags & light_mutation_cache::color_flag)
+        if (!count) continue;
+
+        assert(cache);
+
+        for (u32 i{ 0 }; i < count; ++i)
         {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::color, &c.color, sizeof(c.color));
+            const light_mutation_cache c{ cache[i] };
+            assert(light(c.id, light_set_key).is_valid());
+
+            if (c.flags & light_mutation_cache::color_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::color, &c.color, sizeof(c.color));
+            }
+            if (c.flags & light_mutation_cache::attenuation_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::attenuation, &c.attenuation, sizeof(c.attenuation));
+            }
+            if (c.flags & light_mutation_cache::cone_angles_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::umbra, &c.cone_angles.x, sizeof(c.cone_angles.x));
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::penumbra, &c.cone_angles.y, sizeof(c.cone_angles.y));
+            }
+            if (c.flags & light_mutation_cache::intensity_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::intensity, &c.intensity, sizeof(c.intensity));
+            }
+            if (c.flags & light_mutation_cache::range_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::range, &c.range, sizeof(c.range));
+            }
+            if (c.flags & light_mutation_cache::is_enabled_flag)
+            {
+                gfx.light.set_parameter(c.id, light_set_key, light_parameter::is_enabled, &c.is_enabled, sizeof(c.is_enabled));
+            }
         }
-        if (c.flags & light_mutation_cache::attenuation_flag)
-        {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::attenuation, &c.attenuation, sizeof(c.attenuation));
-        }
-        if (c.flags & light_mutation_cache::cone_angles_flag)
-        {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::umbra, &c.cone_angles.x, sizeof(c.cone_angles.x));
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::penumbra, &c.cone_angles.y, sizeof(c.cone_angles.y));
-        }
-        if (c.flags & light_mutation_cache::intensity_flag)
-        {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::intensity, &c.intensity, sizeof(c.intensity));
-        }
-        if (c.flags & light_mutation_cache::range_flag)
-        {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::range, &c.range, sizeof(c.range));
-        }
-        if (c.flags & light_mutation_cache::is_enabled_flag)
-        {
-            gfx.light.set_parameter(c.id, c.light_set_key, light_parameter::is_enabled, &c.is_enabled, sizeof(c.is_enabled));
-        }
+
+        set_cache.clear();
     }
-
-    light_cache.clear();
 }
 
 void
 light::is_enabled(bool is_enabled) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id)};
     cache.flags |= light_mutation_cache::is_enabled_flag;
     cache.is_enabled = is_enabled;
 }
@@ -266,8 +271,7 @@ void
 light::intensity(f32 intensity) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id) };
     cache.flags |= light_mutation_cache::intensity_flag;
     cache.intensity = intensity;
 }
@@ -276,8 +280,7 @@ void
 light::color(math::v3 color) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id) };
     cache.flags |= light_mutation_cache::color_flag;
     cache.color = color;
 }
@@ -286,8 +289,7 @@ void
 light::attenuation(math::v3 attenuation) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id) };
     cache.flags |= light_mutation_cache::attenuation_flag;
     cache.attenuation = attenuation;
 }
@@ -296,8 +298,7 @@ void
 light::range(f32 range) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id) };
     cache.flags |= light_mutation_cache::range_flag;
     cache.range = range;
 }
@@ -306,8 +307,7 @@ void
 light::cone_angles(f32 umbra, f32 penumbra) const
 {
     assert(is_valid());
-    light_mutation_cache& cache{ *light_cache.get_cache_ptr(_id) };
-    cache.light_set_key = _light_set_key;
+    light_mutation_cache& cache{ *light_cache[_light_set_key].get_cache_ptr(_id) };
     cache.flags |= light_mutation_cache::cone_angles_flag;
     cache.cone_angles = { umbra, penumbra };
 }

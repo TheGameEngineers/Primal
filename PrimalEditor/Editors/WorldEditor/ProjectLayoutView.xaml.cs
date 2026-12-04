@@ -70,11 +70,8 @@ partial class ProjectLayoutView : UserControl
 
             if (lights.Count == newSelection.Count)
             {
-                if (lights.All(static x => x.Type == LightType.Directional))
-                {
-                    msEntities = new MSDirectionalLight(newSelection);
-                }
-                else if (lights.All(static x => x.Type == LightType.Point))
+
+                if (lights.All(static x => x.Type == LightType.Point))
                 {
                     msEntities = new MSPointLight(newSelection);
                 }
@@ -82,9 +79,17 @@ partial class ProjectLayoutView : UserControl
                 {
                     msEntities = new MSSpotlight(newSelection);
                 }
+                else if (lights.All(static x => x.Type == LightType.Spot || x.Type == LightType.Point))
+                {
+                    msEntities = new MSPointLight(newSelection);
+                }
                 else if (lights.All(static x => x.Type == LightType.Ambient))
                 {
                     msEntities = new MSAmbientLight(newSelection);
+                }
+                else if (lights.All(static x => x.Type == LightType.Directional))
+                {
+                    msEntities = new MSDirectionalLight(newSelection);
                 }
                 else
                 {
@@ -211,9 +216,9 @@ partial class ProjectLayoutView : UserControl
         var tag = (string)menuItem.Tag;
         var scene = menuItem.DataContext as Scene;
 
-        if (tag == "5" && scene.GameEntities.Any(x => x is AmbientLight))
+        if (tag == "5" && scene.GameEntities.Any(x => x is AmbientLight light && light.LightSetKey == scene.LightSetKey))
         {
-            Logger.Log(MessageType.Warning, "Scene already has an ambient light.");
+            Logger.Log(MessageType.Warning, "The selected light-set already has an ambient light.");
             return;
         }
 

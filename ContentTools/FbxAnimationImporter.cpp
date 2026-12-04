@@ -3,7 +3,6 @@
 #include "FbxImporter.h"
 #include "Geometry.h"
 #include "Profiling/UdpLog.h"
-#include <algorithm>
 #include <string>
 
 namespace primal::tools {

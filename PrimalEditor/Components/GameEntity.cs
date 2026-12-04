@@ -115,7 +115,7 @@ class GameEntity : ViewModelBase
         finally { if (!lockAlreadyHeld) scriptUpdateLock.Exit(); }
     }
 
-    public bool AddComponent(Component component)
+    public bool AddComponent(Component component, int index = -1)
     {
         ArgumentNullException.ThrowIfNull(component);
 
@@ -128,7 +128,14 @@ class GameEntity : ViewModelBase
         if (!Components.Any(x => x.GetType() == component.GetType()))
         {
             component.Load();
-            _components.Add(component);
+            if (index == -1 || index >= _components.Count)
+            {
+                _components.Add(component);
+            }
+            else
+            {
+                _components.Insert(index, component);
+            }
 
             if (UpdateComponent(component))
             {
@@ -141,6 +148,20 @@ class GameEntity : ViewModelBase
         }
         Logger.Log(MessageType.Warning, $"Entity {Name} already has a {component.GetType().Name} component.");
         return false;
+    }
+
+    public bool MoveComponent(Component component, int index)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        var currentIndex = _components.IndexOf(component);
+        if (component is Transform || currentIndex < 0 || index < 1 ||
+            index >= _components.Count || index == currentIndex)
+        {
+            return false;
+        }
+
+        _components.Move(currentIndex, index);
+        return true;
     }
 
     public void RemoveComponent(Component component)

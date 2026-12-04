@@ -23,6 +23,26 @@
                     </VisualBrush.Visual>
                 </VisualBrush>
             </Border.Background>
+            <Border IsHitTestVisible="False" CornerRadius="4" >
+                <Border.Background>
+                    <ImageBrush ImageSource="pack://application:,,,/PrimalEditor;component/Resources/TextureEditor/Checker64.png"/>
+                </Border.Background>
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding EnvMap}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border>
+                    <Border.Background>
+                        <VisualBrush Viewport="0.1,0.2,0.8,0.6" Visual="{StaticResource MultivalueTextBlock}"/>
+                    </Border.Background>
+                </Border>
+            </Border>
         </Border>
     </DockPanel>
 </UserControl>
