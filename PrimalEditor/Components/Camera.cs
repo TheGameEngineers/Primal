@@ -59,7 +59,7 @@ abstract class Camera(Scene scene, CameraType type) : GameEntity(scene)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(NearZ));
+                OnPropertyChanged();
             }
         }
     } = 0.1f;
@@ -74,7 +74,7 @@ abstract class Camera(Scene scene, CameraType type) : GameEntity(scene)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(FarZ));
+                OnPropertyChanged();
             }
         }
     } = 100f;
@@ -99,7 +99,7 @@ class PerspectiveCamera(Scene scene) : Camera(scene, CameraType.Perspective)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(FieldOfView));
+                OnPropertyChanged();
             }
         }
     } = 45f;
@@ -119,7 +119,7 @@ class OrthographicCamera(Scene scene) : Camera(scene, CameraType.Orthographic)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(OrthographicSize));
+                OnPropertyChanged();
             }
         }
     } = 4f;
@@ -137,7 +137,7 @@ abstract class MSCamera<T> : MSEntity where T : Camera
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CameraType));
+                OnPropertyChanged();
             }
         }
     }
@@ -155,7 +155,7 @@ abstract class MSCamera<T> : MSEntity where T : Camera
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(NearZ));
+                OnPropertyChanged();
             }
         }
     }
@@ -173,7 +173,7 @@ abstract class MSCamera<T> : MSEntity where T : Camera
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(FarZ));
+                OnPropertyChanged();
             }
         }
     }
@@ -275,7 +275,7 @@ class MSPerspectiveCamera(List<GameEntity> entities) : MSCamera<PerspectiveCamer
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(FieldOfView));
+                OnPropertyChanged();
             }
         }
     }
@@ -338,7 +338,7 @@ class MSOrthographicCamera(List<GameEntity> entities) : MSCamera<OrthographicCam
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(OrthographicSize));
+                OnPropertyChanged();
             }
         }
     }

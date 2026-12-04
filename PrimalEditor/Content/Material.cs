@@ -42,7 +42,7 @@ class MaterialInput : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -65,7 +65,7 @@ class AppliedMaterialInput : MaterialInput
             if (value != null && field?.Guid != value.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(Asset));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Ignore));
             }
         }
@@ -256,7 +256,7 @@ class AppliedMaterial : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     } = "Material";
@@ -615,7 +615,7 @@ class Material : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialType));
+                OnPropertyChanged();
             }
         }
     }
@@ -628,7 +628,7 @@ class Material : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialMode));
+                OnPropertyChanged();
             }
         }
     }

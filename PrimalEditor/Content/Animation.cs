@@ -24,7 +24,7 @@ class Animation : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ClipName));
+                OnPropertyChanged();
             }
         }
     } = $"AnimationClip{++_nameCounter:D3}";
@@ -38,7 +38,7 @@ class Animation : Asset
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(FramesPerSecond));
+                OnPropertyChanged();
             }
         }
     } = 0f;
@@ -51,7 +51,7 @@ class Animation : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(FrameCount));
+                OnPropertyChanged();
             }
         }
     } = 0;

@@ -30,7 +30,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_position != value)
             {
                 _position = value;
-                OnPropertyChanged(nameof(Position));
+                OnPropertyChanged();
             }
         }
     }
@@ -45,7 +45,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_rotation != value)
             {
                 _rotation = value;
-                OnPropertyChanged(nameof(Rotation));
+                OnPropertyChanged();
             }
         }
     }
@@ -60,7 +60,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_scale != value)
             {
                 _scale = value;
-                OnPropertyChanged(nameof(Scale));
+                OnPropertyChanged();
             }
         }
     }
@@ -125,7 +125,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (_isLocalRotation != value)
             {
                 _isLocalRotation = value;
-                OnPropertyChanged(nameof(IsLocalRotation));
+                OnPropertyChanged();
             }
         }
     }
@@ -139,7 +139,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (_isUniformScale != value)
             {
                 _isUniformScale = value;
-                OnPropertyChanged(nameof(IsUniformScale));
+                OnPropertyChanged();
             }
         }
     }
@@ -155,7 +155,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.X.IsTheSameAs(value))
             {
                 _localPos.X = value;
-                OnPropertyChanged(nameof(LocalPosX));
+                OnPropertyChanged();
             }
         }
     }
@@ -168,7 +168,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.Y.IsTheSameAs(value))
             {
                 _localPos.Y = value;
-                OnPropertyChanged(nameof(LocalPosY));
+                OnPropertyChanged();
             }
         }
     }
@@ -181,7 +181,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.Z.IsTheSameAs(value))
             {
                 _localPos.Z = value;
-                OnPropertyChanged(nameof(LocalPosZ));
+                OnPropertyChanged();
             }
         }
     }
@@ -197,7 +197,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.X.IsTheSameAs(value))
             {
                 _rotOffset.X = value;
-                OnPropertyChanged(nameof(RotOffsetX));
+                OnPropertyChanged();
             }
         }
     }
@@ -210,7 +210,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.Y.IsTheSameAs(value))
             {
                 _rotOffset.Y = value;
-                OnPropertyChanged(nameof(RotOffsetY));
+                OnPropertyChanged();
             }
         }
     }
@@ -223,7 +223,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.Z.IsTheSameAs(value))
             {
                 _rotOffset.Z = value;
-                OnPropertyChanged(nameof(RotOffsetZ));
+                OnPropertyChanged();
             }
         }
     }

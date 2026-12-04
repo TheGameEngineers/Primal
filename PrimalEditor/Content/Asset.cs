@@ -78,7 +78,7 @@ abstract class Asset : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(FullPath));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(FileName));
             }
         }

@@ -32,7 +32,7 @@ class ImportingItem : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportDuration));
+                OnPropertyChanged();
             }
         }
     }
@@ -48,7 +48,7 @@ class ImportingItem : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Status));
+                OnPropertyChanged();
             }
         }
     }
@@ -61,7 +61,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ProgressMaximum));
+                OnPropertyChanged();
             }
         }
     }
@@ -74,7 +74,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ProgressValue));
+                OnPropertyChanged();
             }
         }
     }
@@ -87,7 +87,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(NormalizedValue));
+                OnPropertyChanged();
             }
         }
     }

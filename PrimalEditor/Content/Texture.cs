@@ -213,7 +213,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Dimension));
+                OnPropertyChanged();
             }
         }
     } = TextureDimension.Texture2D;
@@ -227,7 +227,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MipLevels));
+                OnPropertyChanged();
             }
         }
     }
@@ -241,7 +241,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AlphaThreshold));
+                OnPropertyChanged();
             }
         }
     }
@@ -254,7 +254,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(PreferBC7));
+                OnPropertyChanged();
             }
         }
     }
@@ -268,7 +268,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(FormatIndex));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(OutputFormat));
             }
         }
@@ -284,7 +284,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Compress));
+                OnPropertyChanged();
             }
         }
     }
@@ -297,7 +297,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CubeMapSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -310,7 +310,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MirrorCubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -323,7 +323,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(PrefilterCubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -403,7 +403,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Slices));
+                OnPropertyChanged();
             }
         }
     }
@@ -416,7 +416,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Width));
+                OnPropertyChanged();
             }
         }
     }
@@ -429,7 +429,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Height));
+                OnPropertyChanged();
             }
         }
     }
@@ -444,7 +444,7 @@ class Texture : Asset
                 // If this is a cube map then array size should be a multiple of 6
                 Debug.Assert(!(IsCubeMap && (value % 6) != 0));
                 field = value;
-                OnPropertyChanged(nameof(ArraySize));
+                OnPropertyChanged();
             }
         }
     }
@@ -485,7 +485,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MipLevels));
+                OnPropertyChanged();
             }
         }
     }
@@ -498,7 +498,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Format));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(FormatName));
             }
         }
@@ -514,7 +514,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IBLPair));
+                OnPropertyChanged();
             }
         }
     }
@@ -527,7 +527,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsPrefilteredIBL));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(IsDiffuseIBL));
                 OnPropertyChanged(nameof(IsSpecularIBL));
             }

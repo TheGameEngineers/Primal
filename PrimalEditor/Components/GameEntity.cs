@@ -40,7 +40,7 @@ class GameEntity : ViewModelBase
                     _components.ToList().ForEach(static x => x.Unload());
                     EntityId = ID.INVALID_ID;
                 }
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }
@@ -54,7 +54,7 @@ class GameEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsEnabled));
+                OnPropertyChanged();
             }
         }
     } = true;
@@ -68,7 +68,7 @@ class GameEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -206,7 +206,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsEnabled));
+                OnPropertyChanged();
             }
         }
     }
@@ -219,7 +219,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -232,7 +232,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }

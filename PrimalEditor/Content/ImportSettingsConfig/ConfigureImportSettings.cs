@@ -26,7 +26,7 @@ abstract class AssetProxy : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(DestinationFolder));
+                OnPropertyChanged();
             }
         }
     }

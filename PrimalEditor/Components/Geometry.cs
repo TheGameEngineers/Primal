@@ -28,7 +28,7 @@ class MeshWithMaterial : ViewModelBase
                 Debug.Assert(ID.IsValid(value.ContentId));
                 field?.UnloadFromEngine();
                 field = value;
-                OnPropertyChanged(nameof(Material));
+                OnPropertyChanged();
             }
         }
     }
@@ -41,7 +41,7 @@ class MeshWithMaterial : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialProxy));
+                OnPropertyChanged();
             }
         }
     }
@@ -88,7 +88,7 @@ class Geometry : Component
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryWithMaterials));
+                OnPropertyChanged();
             }
         }
     }
@@ -256,7 +256,7 @@ class InputProxy : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -269,7 +269,7 @@ class InputProxy : ViewModelBase
             if (value != null && field?.Guid != value.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(Asset));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Ignore));
             }
         }
@@ -298,7 +298,7 @@ class AppliedMaterialProxy : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -329,7 +329,7 @@ class AppliedMaterialProxy : ViewModelBase
             if (value != null && _materialInfo?.Guid != value.Guid && value.Guid != Guid.Empty)
             {
                 _materialInfo = value;
-                OnPropertyChanged(nameof(MaterialInfo));
+                OnPropertyChanged();
                 IsMultipleMaterials = false;
                 ResetInputs();
             }
@@ -451,7 +451,7 @@ sealed class MSGeometry : MSComponent<Geometry>
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryWithMaterials));
+                OnPropertyChanged();
             }
         }
     }
