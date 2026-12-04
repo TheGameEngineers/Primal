@@ -138,6 +138,7 @@ partial class WorldEditorView : UserControl
     {
         lock (Project.LockScriptUpdates)
         {
+            var wasPlaying = _isPlaying;
             _isPlaying = (sender as ToggleButton).IsChecked == true;
             if (_isPlaying)
             {
@@ -163,7 +164,8 @@ partial class WorldEditorView : UserControl
                 sv1.RenderSurfaceControl.FocusHost(false);
                 KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Continue);
 
-                if (!_isRunning) MSEntity.RestoreEntityStates((DataContext as Project).ActiveScene.GameEntities);
+                if (!_isRunning && wasPlaying)
+                    MSEntity.RestoreEntityStates((DataContext as Project).ActiveScene.GameEntities);
             }
 
             Project.IsRunningInEditor = _isRunning || _isPlaying;

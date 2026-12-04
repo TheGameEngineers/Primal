@@ -334,7 +334,7 @@
             </Setter.Value>
         </Setter>
     </Style>
-    
+
     <Style TargetType="{x:Type ListBoxItem}" x:Key="ListBoxItemStyle">
         <Setter Property="Foreground" Value="{StaticResource Editor.FontBrush}"/>
         <Setter Property="Background" Value="Transparent" />
@@ -520,6 +520,9 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="border" Property="Background" Value="{StaticResource Editor.Window.GrayBrush5}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource Editor.Disabled.FontBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -733,11 +736,8 @@
             <ToggleButton x:Name="toggleButton" Style="{StaticResource PrimalButtonStyle}" ClickMode="Press"
                           VerticalAlignment="Stretch" HorizontalContentAlignment="Right" HorizontalAlignment="Stretch"
                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" >
-                <ToggleButton.Content>
-                    <Path x:Name="arrow" Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
-                          Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"/>
-
-                </ToggleButton.Content>
+                <Path x:Name="arrow" Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"/>
             </ToggleButton>
             <Border x:Name="border" Margin="2,1,23,1" Background="Transparent">
                 <TextBox x:Name="PART_EditableTextBox" BorderThickness="0"
@@ -794,11 +794,8 @@
             <ToggleButton x:Name="toggleButton" Style="{StaticResource PrimalButtonStyle}" ClickMode="Press"
                           VerticalAlignment="Stretch" HorizontalContentAlignment="Right" HorizontalAlignment="Stretch"
                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" >
-                <ToggleButton.Content>
-                    <Path x:Name="arrow" Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
-                          Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"/>
-
-                </ToggleButton.Content>
+                <Path x:Name="arrow" Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"/>
             </ToggleButton>
             <ContentPresenter x:Name="contentPresenter"
                               Content="{TemplateBinding SelectionBoxItem}"
@@ -1161,23 +1158,15 @@
                                            Foreground="{StaticResource Editor.FontBrush}" Text="{TemplateBinding Title}"/>
 
                                 <Button x:Name="btnClose" Click="OnClose_Button_Click">
-                                    <Button.Content>
-                                        <Grid>
-                                            <Path Data="M1,1.5L 8,8.5 M1,8.5L 8,1.5"/>
-                                        </Grid>
-                                    </Button.Content>
+                                    <Path Data="M1,1.5L 8,8.5 M1,8.5L 8,1.5"/>
                                 </Button>
 
                                 <Button x:Name="btnRestore" Click="OnMaximizeRestore_Button_Click">
-                                    <Button.Content>
-                                        <Rectangle Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="1" Width="10" Height="8"/>
-                                    </Button.Content>
+                                    <Rectangle Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="1" Width="10" Height="8"/>
                                 </Button>
 
                                 <Button x:Name="btnMinimize" Click="OnMinimize_Button_Click">
-                                    <Button.Content>
-                                        <Rectangle Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="1" Width="10" Height="1" Margin="0,4,0,0"/>
-                                    </Button.Content>
+                                    <Rectangle Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="1" Width="10" Height="1" Margin="0,4,0,0"/>
                                 </Button>
                             </DockPanel>
                         </Grid>
@@ -1237,11 +1226,7 @@
                                            Foreground="{StaticResource Editor.FontBrush}" Text="{TemplateBinding Title}"/>
 
                                 <Button x:Name="btnClose" Click="OnClose_Button_Click">
-                                    <Button.Content>
-                                        <Grid>
-                                            <Path Data="M1,1.5L 8,8.5 M1,8.5L 8,1.5"/>
-                                        </Grid>
-                                    </Button.Content>
+                                    <Path Data="M1,1.5L 8,8.5 M1,8.5L 8,1.5"/>
                                 </Button>
                             </DockPanel>
                         </Grid>
@@ -1538,14 +1523,52 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ctrl:ComponentView}">
-                    <Expander IsExpanded="True" x:Name="expander" BorderThickness="0" Margin="0,0,0,1"
-                              Background="{StaticResource Editor.Window.GrayBrush3}"
-                              primal:ExpanderStateHelper.StateKey="{TemplateBinding Header}">
-                        <Expander.Header>
-                            <TextBlock FontWeight="Bold" Text="{TemplateBinding Header}"/>
-                        </Expander.Header>
-                        <ContentPresenter Margin="5" x:Name="content"/>
-                    </Expander>
+                    <Grid>
+                        <Expander IsExpanded="True" x:Name="expander" BorderThickness="0" Margin="0,0,0,1"
+                                  Background="{StaticResource Editor.Window.GrayBrush3}"
+                                  primal:ExpanderStateHelper.StateKey="{TemplateBinding Header}">
+                            <Expander.Header>
+                                <TextBlock FontWeight="Bold" Text="{TemplateBinding Header}" Margin="0,0,58,0"/>
+                            </Expander.Header>
+                            <ContentPresenter Margin="5" x:Name="content"/>
+                        </Expander>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,0,10,0">
+                            <StackPanel.Resources>
+                                <Style TargetType="{x:Type Path}">
+                                    <Setter Property="Stroke" Value="{StaticResource Editor.FontBrush}"/>
+                                    <Setter Property="StrokeThickness" Value="1.2"/>
+                                    <Setter Property="Stretch" Value="Uniform"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Stroke" Value="{StaticResource Editor.Window.GrayBrush5}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Resources>
+                            <Button Width="16" Height="16" Margin="1" Padding="0"
+                                    Style="{StaticResource SimpleButton}" ToolTip="Move up"
+                                    Command="{x:Static ctrl:ComponentView.MoveUpCommand}"
+                                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                    CommandParameter="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Path Data="M0,6 L4,2 L8,6 M4,2 L4,9" Width="9" Height="9"/>
+                            </Button>
+                            <Button Width="16" Height="16" Margin="1" Padding="0"
+                                    Style="{StaticResource SimpleButton}" ToolTip="Move down"
+                                    Command="{x:Static ctrl:ComponentView.MoveDownCommand}"
+                                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                    CommandParameter="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Path Data="M0,3 L4,7 L8,3 M4,7 L4,0" Width="9" Height="9"/>
+                            </Button>
+                            <Button Width="16" Height="16" Margin="1" Padding="0"
+                                    Style="{StaticResource SimpleButton}" ToolTip="Remove"
+                                    Command="{x:Static ctrl:ComponentView.RemoveCommand}"
+                                    CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                    CommandParameter="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Path Data="M1,1 L7,7 M1,7 L7,1" Width="8" Height="8"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="expander" Property="Background" Value="{StaticResource Editor.Window.GrayBrush4}"/>

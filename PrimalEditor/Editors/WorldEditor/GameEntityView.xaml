@@ -10,10 +10,16 @@
              xmlns:local="clr-namespace:PrimalEditor.Editors"
              xmlns:primal="clr-namespace:PrimalEditor"
              xmlns:vm="clr-namespace:PrimalEditor.Components"
+             xmlns:ctrl="clr-namespace:PrimalEditor.Utilities.Controls"
              d:DataContext="{d:DesignInstance Type=vm:MSEntity}"
              Background="{StaticResource Editor.Window.GrayBrush3}"
              IsEnabled="{Binding IsActive}"
              mc:Ignorable="d" d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.CommandBindings>
+        <CommandBinding Command="{x:Static ctrl:ComponentView.MoveUpCommand}" Executed="OnMoveUpComponent" CanExecute="CanMoveUpComponent"/>
+        <CommandBinding Command="{x:Static ctrl:ComponentView.MoveDownCommand}" Executed="OnMoveDownComponent" CanExecute="CanMoveDownComponent"/>
+        <CommandBinding Command="{x:Static ctrl:ComponentView.RemoveCommand}" Executed="OnRemoveComponent" CanExecute="CanRemoveComponent"/>
+    </UserControl.CommandBindings>
     <UserControl.Resources>
         <primal:NullableBoolToBoolConverter x:Key="nullableBoolToBoolConverter"/>
         <local:NoAccessKeyConverter x:Key="noAccessKeyConverter"/>
@@ -119,13 +125,11 @@
                               HorizontalAlignment="Left" Margin="5,0,0,0" 
                               PreviewMouseLeftButtonDown="OnAddComponent_Button_PreviewMouse_LBD"
                               IsEnabled="{Binding IsEnabled, Converter={StaticResource nullableBoolToBoolConverter}}">
-                    <ToggleButton.Content>
-                        <DockPanel>
-                            <TextBlock Text="Add Component" Margin="5,0"/>
-                            <Path Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"
-                                  Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </ToggleButton.Content>
+                    <DockPanel>
+                        <TextBlock Text="Add Component" Margin="5,0"/>
+                        <Path Data="M0,0 L0,2 L4,6 L8,2 L8,0 L4,4 z" Fill="{StaticResource Editor.FontBrush}"
+                              Margin="3,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </DockPanel>
                 </ToggleButton>
             </Border>
             <Grid Margin="0,1" Background="{StaticResource Editor.Window.GrayBrush3}" SnapsToDevicePixels="True" >

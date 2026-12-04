@@ -36,7 +36,8 @@ static class VisualStudio
 
     // Explicit delegate instances to guarantee clean COM event subscription/unsubscription
     private static readonly EnvDTE._dispBuildEvents_OnBuildProjConfigBeginEventHandler _onBuildBeginDelegate = OnBuildSolutionBegin;
-    private static readonly EnvDTE._dispBuildEvents_OnBuildProjConfigDoneEventHandler _onBuildDoneDelegate = OnBuildSolutionDone;
+    private static readonly EnvDTE._dispBuildEvents_OnBuildProjConfigDoneEventHandler _onBuildProjectDoneDelegate = OnBuildProjectDone;
+    private static readonly EnvDTE._dispBuildEvents_OnBuildDoneEventHandler _onBuildDoneDelegate = OnBuildSolutionDone;
 
     // State owned by the STA thread
     private static EnvDTE80.DTE2 _vsInstance;
@@ -45,6 +46,7 @@ static class VisualStudio
     // Modernized TaskCompletionSource for strictly passing the build boolean success/failure
     private static TaskCompletionSource<bool> _buildTcs;
     private static volatile bool _buildSucceeded = true;
+    private static bool _buildFailed;
 
     public static bool BuildSucceeded => _buildSucceeded;
 
@@ -85,16 +87,16 @@ static class VisualStudio
         return tcs.Task;
     }
 
-    private static async Task RunOnStaAsync(Action action)
+    private static async Task RunOnStaAsync(Action action, CancellationToken cancellationToken = default)
     {
-        await _staThreadInitializer.Value.ConfigureAwait(false);
-        await _staDispatcher.InvokeAsync(action).Task.ConfigureAwait(false);
+        await _staThreadInitializer.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _staDispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken).Task.ConfigureAwait(false);
     }
 
-    private static async Task<T> RunOnStaAsync<T>(Func<T> func)
+    private static async Task<T> RunOnStaAsync<T>(Func<T> func, CancellationToken cancellationToken = default)
     {
-        await _staThreadInitializer.Value.ConfigureAwait(false);
-        return await _staDispatcher.InvokeAsync(func).Task.ConfigureAwait(false);
+        await _staThreadInitializer.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await _staDispatcher.InvokeAsync(func, DispatcherPriority.Normal, cancellationToken).Task.ConfigureAwait(false);
     }
 
     [DllImport("ole32.dll")]
@@ -135,7 +137,7 @@ static class VisualStudio
         catch
         {
             ReleaseComObject(ref _vsInstance);
-            _buildEvents = null;
+            ReleaseComObject(ref _buildEvents);
             return false;
         }
     }
@@ -152,10 +154,13 @@ static class VisualStudio
 
     private static void OpenVisualStudio_Internal(string solutionPath)
     {
-        if (IsVsInstanceAlive() &&
-            string.Equals(_vsInstance.Solution?.FullName, solutionPath, StringComparison.OrdinalIgnoreCase))
+        if (IsVsInstanceAlive())
         {
-            return;
+            if (string.Equals(_vsInstance.Solution?.FullName, solutionPath, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            UnsubscribeBuildEvents();
+            ReleaseComObject(ref _vsInstance);
         }
 
         IRunningObjectTable rot = null;
@@ -196,6 +201,12 @@ static class VisualStudio
 
                         if (string.Equals(solutionName, solutionPath, StringComparison.OrdinalIgnoreCase))
                         {
+                            if (!ReferenceEquals(_vsInstance, dte))
+                            {
+                                UnsubscribeBuildEvents();
+                                ReleaseComObject(ref _vsInstance);
+                            }
+
                             _vsInstance = dte;
                             obj = null; // Prevent releasing valid reference in finally block
                             break;
@@ -213,7 +224,10 @@ static class VisualStudio
             if (_vsInstance == null)
             {
                 Type visualStudioType = Type.GetTypeFromProgID(_progID, true);
-                _vsInstance = Activator.CreateInstance(visualStudioType) as EnvDTE80.DTE2;
+                var instance = Activator.CreateInstance(visualStudioType) as EnvDTE80.DTE2
+                    ?? throw new COMException("Could not create a Visual Studio automation instance.");
+                ReleaseComObject(ref _vsInstance);
+                _vsInstance = instance;
             }
         }
         catch (Exception ex)
@@ -253,12 +267,7 @@ static class VisualStudio
         finally
         {
             ReleaseComObject(ref _vsInstance);
-            _buildEvents = null;
-
-            // Force GC to clean up implicit RCWs and allow devenv.exe to terminate
-            // NOTE: this can be removed if it cause noticeable UI freezes.
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            ReleaseComObject(ref _buildEvents);
         }
     }
 
@@ -334,7 +343,8 @@ static class VisualStudio
         try
         {
             events.OnBuildProjConfigBegin -= _onBuildBeginDelegate;
-            events.OnBuildProjConfigDone -= _onBuildDoneDelegate;
+            events.OnBuildProjConfigDone -= _onBuildProjectDoneDelegate;
+            events.OnBuildDone -= _onBuildDoneDelegate;
         }
         catch (Exception ex)
         {
@@ -351,10 +361,21 @@ static class VisualStudio
         Logger.Log(MessageType.Info, $"Building {project}, {projectConfig}, {platform}, {solutionConfig}");
     }
 
-    private static void OnBuildSolutionDone(string project, string projectConfig, string platform, string solutionConfig, bool success)
+    private static void OnBuildProjectDone(string project, string projectConfig, string platform, string solutionConfig, bool success)
     {
         Logger.Log(success ? MessageType.Info : MessageType.Error,
-            $"Building {projectConfig} configuration {(success ? "succeeded" : "failed")}");
+            $"Building {project}, {projectConfig}, {platform}, {solutionConfig} {(success ? "succeeded" : "failed")}");
+        _buildFailed |= !success;
+    }
+
+    private static void OnBuildSolutionDone(EnvDTE.vsBuildScope scope, EnvDTE.vsBuildAction action)
+    {
+        if (scope != EnvDTE.vsBuildScope.vsBuildScopeSolution) return;
+
+        var success = !_buildFailed;
+
+        Logger.Log(success ? MessageType.Info : MessageType.Error,
+            $"Solution build {(success ? "succeeded" : "failed")}.");
 
         _buildSucceeded = success;
 
@@ -386,71 +407,69 @@ static class VisualStudio
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
-        if (await IsDebuggingAsync().ConfigureAwait(false))
-        {
-            Logger.Log(MessageType.Error, "Visual Studio is currently running a process.");
-            return false;
-        }
-
-        // PDB Cleanup BEFORE triggering build to eliminate file lock conflicts
-        await Task.Run(() =>
-        {
-            try
-            {
-                var configName = GetConfigurationName(buildConfig);
-                foreach (var pdbFile in Directory.GetFiles(Path.Combine($"{project.Path}", $@"x64\{configName}"), "*.pdb"))
-                    File.Delete(pdbFile);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                Logger.Log(MessageType.Warning, $"Could not clean old PDBs: {ex.Message}");
-            }
-        }, cancellationToken).ConfigureAwait(false);
-
-        await RunOnStaAsync(() => OpenVisualStudio_Internal(project.Solution)).ConfigureAwait(false);
-
+        using var timeoutCts = new CancellationTokenSource();
+        if (timeout != Timeout.InfiniteTimeSpan)
+            timeoutCts.CancelAfter(timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+        var operationToken = linkedCts.Token;
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Interlocked.Exchange(ref _buildTcs, tcs);
-        _buildSucceeded = false;
+        var buildCommandIssued = 0;
 
         try
         {
+            if (await RunOnStaAsync(IsDebugging_Internal, operationToken).ConfigureAwait(false))
+            {
+                Logger.Log(MessageType.Error, "Visual Studio is currently running a process.");
+                return false;
+            }
+
+            await DeleteOldPdbFilesAsync(project, buildConfig, operationToken).ConfigureAwait(false);
+            await RunOnStaAsync(() => OpenVisualStudio_Internal(project.Solution), operationToken).ConfigureAwait(false);
             await RunOnStaAsync(() =>
             {
-                if (!IsVsInstanceAlive()) return;
+                if (!IsVsInstanceAlive())
+                    throw new InvalidOperationException("Could not connect to Visual Studio.");
 
                 UnsubscribeBuildEvents();
 
                 _buildEvents = _vsInstance.Events.BuildEvents;
                 _buildEvents.OnBuildProjConfigBegin += _onBuildBeginDelegate;
-                _buildEvents.OnBuildProjConfigDone += _onBuildDoneDelegate;
+                _buildEvents.OnBuildProjConfigDone += _onBuildProjectDoneDelegate;
+                _buildEvents.OnBuildDone += _onBuildDoneDelegate;
 
                 _vsInstance.MainWindow.Visible = showWindow;
-                _vsInstance.SuppressUI = !showWindow; // Prevent blocking modal dialogs
+                _vsInstance.SuppressUI = !showWindow;
 
                 if (!_vsInstance.Solution.IsOpen)
                     _vsInstance.Solution.Open(project.Solution);
 
                 var configName = GetConfigurationName(buildConfig);
                 var configs = _vsInstance.Solution.SolutionBuild.SolutionConfigurations;
-                try { configs.Item(configName).Activate(); }
+                try
+                {
+                    configs.Item(configName).Activate();
+                }
                 catch (Exception ex)
                 {
                     throw new InvalidOperationException($"Solution configuration '{configName}' not found.", ex);
                 }
+
+                Interlocked.Exchange(ref _buildTcs, tcs);
+                _buildFailed = false;
+                _buildSucceeded = false;
+                Interlocked.Exchange(ref buildCommandIssued, 1);
                 _vsInstance.ExecuteCommand("Build.BuildSolution");
-            }).ConfigureAwait(false);
+            }, operationToken).ConfigureAwait(false);
 
-            // Natively handles Timeout, Cancellation, and directly extracts the boolean result
-            return await tcs.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            return await tcs.Task.WaitAsync(operationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || timeoutCts.IsCancellationRequested)
         {
-            Logger.Log(MessageType.Error, ex is TimeoutException
-                ? "Build timed out."
-                : "Build was cancelled.");
+            var timedOut = !cancellationToken.IsCancellationRequested && timeoutCts.IsCancellationRequested;
+            Logger.Log(MessageType.Error, timedOut ? "Build timed out." : "Build was cancelled.");
 
-            await TryCancelBuildAsync(cancellationToken).ConfigureAwait(false);
+            if (Volatile.Read(ref buildCommandIssued) != 0)
+                await TryCancelBuildAsync().ConfigureAwait(false);
             return false;
         }
         finally
@@ -460,7 +479,37 @@ static class VisualStudio
         }
     }
 
-    private static async Task TryCancelBuildAsync(CancellationToken cancellationToken)
+    private static async Task DeleteOldPdbFilesAsync(Project project, BuildConfiguration buildConfig, CancellationToken cancellationToken)
+    {
+        await Task.Run(() =>
+        {
+            string[] pdbFiles;
+            try
+            {
+                var configName = GetConfigurationName(buildConfig);
+                pdbFiles = Directory.GetFiles(Path.Combine($"{project.Path}", $@"x64\{configName}"), "*.pdb");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Logger.Log(MessageType.Warning, $"Could not enumerate old PDBs: {ex.Message}");
+                return;
+            }
+
+            foreach (var pdbFile in pdbFiles)
+            {
+                try
+                {
+                    File.Delete(pdbFile);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Logger.Log(MessageType.Warning, $"Could not delete old PDB '{pdbFile}': {ex.Message}");
+                }
+            }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task TryCancelBuildAsync()
     {
         try
         {
@@ -470,7 +519,10 @@ static class VisualStudio
                     _vsInstance.ExecuteCommand("Build.Cancel");
             }).ConfigureAwait(false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Logger.Log(MessageType.Warning, $"Could not cancel the Visual Studio build: {ex.Message}");
+        }
     }
 
     public static async Task<bool> IsDebuggingAsync()
@@ -487,9 +539,10 @@ static class VisualStudio
             return debugger?.CurrentProgram != null ||
                    debugger?.CurrentMode == EnvDTE.dbgDebugMode.dbgRunMode;
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            Logger.Log(MessageType.Error, $"Could not determine whether Visual Studio is debugging: {ex}");
+            throw;
         }
     }
 
@@ -556,6 +609,7 @@ partial class MessageFilter : IMessageFilter
     private const int SERVERCALL_ISHANDLED = 0;
     private const int PENDINGMSG_WAITDEFPROCESS = 2;
     private const int SERVERCALL_RETRYLATER = 2;
+    private const int MAX_RETRY_DURATION_MS = 10000;
 
     [DllImport("Ole32.dll")]
     private static extern int CoRegisterMessageFilter(IMessageFilter newFilter, out IMessageFilter oldFilter);
@@ -578,11 +632,12 @@ partial class MessageFilter : IMessageFilter
 
     int IMessageFilter.RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType)
     {
-        if (dwRejectType == SERVERCALL_RETRYLATER)
+        if (dwRejectType == SERVERCALL_RETRYLATER && dwTickCount < MAX_RETRY_DURATION_MS)
         {
-            Debug.WriteLine("COM server busy. Retrying call to EnvDTE interface.");
             return 500;
         }
+
+        Debug.WriteLine("COM server remained busy; cancelling the EnvDTE call.");
         return -1;
     }
 

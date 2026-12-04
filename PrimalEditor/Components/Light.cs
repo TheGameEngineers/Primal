@@ -120,7 +120,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
                     }
                     EngineAPI.RemoveLight(LightId, LightSet.GetKey(oldKey));
                     LightId = EngineAPI.CreateLight(this);
-                    if(!string.IsNullOrEmpty(scriptName))
+                    if (!string.IsNullOrEmpty(scriptName))
                     {
                         var component = ComponentFactory.GetCreationFunction(ComponentType.Script)(this, scriptName);
                         AddComponent(component);
@@ -855,20 +855,78 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
 
 class MSAmbientLight(List<GameEntity> entities) : MSLight<AmbientLight>(entities)
 {
-    // NOTE: there can only be one ambient light in a scene.
     public AssetInfo EnvMap
     {
-        get => SelectedLights[0].EnvMap;
-        set
+        get;
+        private set
         {
-            SelectedLights[0].SetEnvMap(value);
-            OnPropertyChanged(nameof(EnvMap));
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
         }
+    }
+
+    public bool SetEnvMap(AssetInfo envMap)
+    {
+        Debug.Assert(envMap != null);
+        if (envMap.Guid == EnvMap?.Guid) return false;
+        var envMaps = SelectedLights.Select(static light => (light, light.EnvMap)).ToList();
+        if (SelectedLights.Any(x => !x.SetEnvMap(envMap)))
+        {
+            Logger.Log(MessageType.Warning, "Failed to set environment map for one or more selected ambient lights.");
+            envMaps.ForEach(static item => item.light.SetEnvMap(item.EnvMap));
+            return false;
+        }
+        Refresh();
+        return true;
+    }
+
+    protected override bool UpdateGameEntities(string propertyName)
+    {
+        var count = SelectedLights.Count;
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
+
+        switch (propertyName)
+        {
+            case nameof(LightSetKey):
+                {
+                    if (SelectedLights.Count > 1)
+                    {
+                        Logger.Log(MessageType.Warning, "Cannot use more than one ambient light per light-set.");
+                    }
+                    else if (!SelectedLights.Any(x => x.LightSetKey == LightSetKey))
+                    {
+                        SelectedLights[0].LightSetKey = LightSetKey;
+                    }
+                    else
+                    {
+                        Logger.Log(MessageType.Warning, $"An ambient light is already in the selected light-set: {LightSetKey}");
+                        Refresh();
+                    }
+
+                    return true;
+                }            
+        }
+
+        return base.UpdateGameEntities(propertyName);
     }
 
     protected override bool UpdateMSGameEntity()
     {
-        OnPropertyChanged(nameof(EnvMap));
+        if (SelectedLights.Count == 1)
+        {
+            var light = SelectedLights[0];
+            EnvMap = light.EnvMap;
+        }
+        else
+        {
+            var value = SelectedLights[0].EnvMap;
+            EnvMap = SelectedLights.Skip(1).Any(x => x.EnvMap.Guid != value.Guid) ? null : value;
+        }
+
         return base.UpdateMSGameEntity();
     }
 }

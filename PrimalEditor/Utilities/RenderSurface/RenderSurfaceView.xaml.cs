@@ -18,7 +18,7 @@ partial class RenderSurfaceView : UserControl
 
         renderSurface.FrameStatsUpdated += (_, e) =>
         {
-            _ = Application.Current.Dispatcher.BeginInvoke(() =>
+            _ = Dispatcher.BeginInvoke(() =>
             {
                 frameTime.Text = $"DT: {e.AverageFrameTime * 1000f:F1} ms";
                 frameRate.Text = $"FPS: {e.FPS} Hz";

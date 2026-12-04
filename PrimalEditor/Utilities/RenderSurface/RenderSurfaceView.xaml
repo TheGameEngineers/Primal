@@ -51,9 +51,7 @@
                             </Style.Triggers>
                         </Style>
                     </ToggleButton.Style>
-                    <ToggleButton.Content>
-                        <Image Source="pack://application:,,,/Resources/RenderSurface/CameraSettings.png"/>
-                    </ToggleButton.Content>
+                    <Image Source="pack://application:,,,/Resources/RenderSurface/CameraSettings.png"/>
                 </ToggleButton>
             </Grid>
         </Border>

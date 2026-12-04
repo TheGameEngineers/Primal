@@ -91,7 +91,7 @@ public:
 
         assert(shader_count && flags);
 
-        const u32 buffer_size{
+        const u32 buffer_size{ (u32)(
             sizeof(material_type::type) +               // material type
             sizeof(shader_flags::flags) +               // shader flags
             sizeof(id::id_type) +                       // root signature id
@@ -99,7 +99,7 @@ public:
             sizeof(material_surface) +                  // PBR material properties
             sizeof(id::id_type) * shader_count +        // shader ids
             (sizeof(id::id_type) + sizeof(u32)) * info.texture_count // texture ids and descriptor indices (maybe 0 if no textures used).
-        };
+        ) };
 
         material_buffer = std::make_unique<u8[]>(buffer_size);
         _buffer = material_buffer.get();
@@ -372,7 +372,7 @@ create_pso_if_needed(const u8* const stream_ptr, u64 aligned_stream_size, [[mayb
         const id::id_type id{ (u32)pipeline_states.size() };
         pipeline_states.emplace_back(pso);
         NAME_D3D12_OBJECT_INDEXED(pipeline_states.back(), key,
-                                  is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key");
+            is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key");
 
         pso_map[key] = id;
         return id;
@@ -521,11 +521,11 @@ create_resource_from_texture_data(const u8 *const data)
             const u32 slice_pitch{ blob.read<u32>() };
 
             subresources.emplace_back(D3D12_SUBRESOURCE_DATA
-                                      {
-                                          blob.position(),
-                                          row_pitch,
-                                          slice_pitch
-                                      });
+                {
+                    blob.position(),
+                    row_pitch,
+                    slice_pitch
+                });
 
             // skip the rest of slices.
             blob.skip(slice_pitch * depth_per_mip_level[j]);
@@ -549,7 +549,7 @@ create_resource_from_texture_data(const u8 *const data)
     const u32 subresource_count{ array_size * mip_levels };
     assert(subresource_count);
 
-    const u32 footprints_data_size{ (sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT) + sizeof(u32) + sizeof(u64)) * subresource_count };
+    const u32 footprints_data_size{ (u32)(sizeof(D3D12_PLACED_SUBRESOURCE_FOOTPRINT) + sizeof(u32) + sizeof(u64)) * subresource_count };
     std::unique_ptr<u8[]> footprints_data{ std::make_unique<u8[]>(footprints_data_size) };
 
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT *const layouts{ (D3D12_PLACED_SUBRESOURCE_FOOTPRINT *const)footprints_data.get() };
@@ -592,7 +592,7 @@ create_resource_from_texture_data(const u8 *const data)
 
     ID3D12Resource* resource{ nullptr };
     DXCall(device->CreateCommittedResource(&d3dx::heap_properties.default_heap, D3D12_HEAP_FLAG_NONE, &desc,
-                                           D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&resource)));
+        D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&resource)));
 
     ID3D12Resource* upload_buffer{ context.upload_buffer() };
     for (u32 i{ 0 }; i < subresource_count; ++i)
@@ -727,10 +727,10 @@ add(const u8 *const data, id::id_type *const ids, u32 count)
         const u32 index_count{ blob.read<u32>() };
         const u32 elements_type{ blob.read<u32>() };
         const u32 primitive_topology{ blob.read<u32>() };
-        const u32 index_size{ (vertex_count < (1 << 16)) ? sizeof(u16) : sizeof(u32) };
+        const u32 index_size{ (u32)((vertex_count < (1 << 16)) ? sizeof(u16) : sizeof(u32)) };
 
         // NOTE: element size may be 0, for position-only vertex formats.
-        const u32 position_buffer_size{ sizeof(math::v3) * vertex_count };
+        const u32 position_buffer_size{ (u32)sizeof(math::v3) * vertex_count };
         const u32 element_buffer_size{ element_size * vertex_count };
         const u32 index_buffer_size{ index_size * index_count };
 
@@ -786,7 +786,7 @@ get_views(const id::id_type *const gpu_ids, u32 id_count, const views_cache& cac
 {
     assert(gpu_ids && id_count);
     assert(cache.position_buffers && cache.element_buffers && cache.index_buffer_views &&
-           cache.primitive_topologies && cache.elements_types);
+        cache.primitive_topologies && cache.elements_types);
 
     std::lock_guard lock{ mesh_mutex };
     for (u32 i{ 0 }; i < id_count; ++i)
@@ -1023,7 +1023,7 @@ get_items(const id::id_type *const d3d12_render_item_ids, u32 id_count, const it
 {
     assert(d3d12_render_item_ids && id_count);
     assert(cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids &&
-           cache.gpass_psos && cache.depth_psos);
+        cache.gpass_psos && cache.depth_psos);
 
     std::lock_guard lock1{ render_item_mutex };
     std::lock_guard lock2{ pso_mutex };
