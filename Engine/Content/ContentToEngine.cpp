@@ -45,6 +45,12 @@ public:
         return 0;
     }
 
+    [[nodiscard]] constexpr u32 total_mesh_count() const
+    {
+        lod_offset lod_offset{ _lod_offsets[_lod_count - 1] };
+        return (u32)lod_offset.offset + (u32)lod_offset.count;
+    }
+
     [[nodiscard]] constexpr u32 lod_count() const { return _lod_count; }
     [[nodiscard]] constexpr f32* thresholds() const { return _thresholds; }
     [[nodiscard]] constexpr lod_offset* lod_offsets() const { return _lod_offsets; }
@@ -191,6 +197,25 @@ gpu_id_from_fake_pointer(u8 *const pointer)
     return ((uintptr_t)pointer >> shift_bits) & (uintptr_t)id::invalid_id;
 }
 
+bool
+match_lod_and_mesh_count(const geometry_hierarchy_stream& stream, const void *const data, const u8* &mesh_data)
+{
+    assert(data);
+    utl::blob_stream_reader blob{ (const u8 *const)data };
+    const u32 lod_count{ blob.read<u32>() };
+    assert(lod_count);
+    if (lod_count != stream.lod_count()) return false;
+    // skip over thresholds
+    blob.skip(sizeof(f32) * lod_count);
+    for (u32 lod_idx{ 0 }; lod_idx < lod_count; ++lod_idx)
+    {
+        const u32 submesh_count{ blob.read<u32>() };
+        if (submesh_count != stream.lod_offsets()[lod_idx].count) return false;
+    }
+    mesh_data = blob.position();
+    return true;
+}
+
 // NOTE: Expects 'data' to contain:
 // struct{
 //     u32 lod_count,
@@ -246,15 +271,35 @@ destroy_geometry_resource(id::id_type id)
     else
     {
         geometry_hierarchy_stream stream{ pointer };
-        const u32 lod_count{ stream.lod_count() };
-        const lod_offset lod_offset{ stream.lod_offsets()[lod_count - 1] };
-        const u32 gpu_id_count{ (u32)lod_offset.offset + (u32)lod_offset.count };
-        graphics::remove_mesh(stream.gpu_ids(), gpu_id_count);
+        graphics::remove_mesh(stream.gpu_ids(), stream.total_mesh_count());
 
         free(pointer);
     }
 
     geometry_hierarchies.remove(id);
+}
+
+bool
+swap_geometry_resource(id::id_type id, const void *const data)
+{
+    assert(data && id::is_valid(id));
+    std::lock_guard lock{ geometry_mutex };
+    u8 *const  pointer{ geometry_hierarchies[id] };
+    if ((uintptr_t)pointer & single_mesh_marker)
+    {
+        if (!is_single_mesh(data)) return false;
+        const id::id_type gpu_id{ gpu_id_from_fake_pointer(pointer) };
+        utl::blob_stream_reader blob{ (const u8 *const)data };
+        blob.skip(sizeof(u32) + sizeof(f32) + sizeof(u32));
+        return graphics::swap_mesh(blob.position(), &gpu_id, 1);
+    }
+    else
+    {
+        geometry_hierarchy_stream stream{ pointer };
+        const u8* mesh_data{ nullptr };
+        return match_lod_and_mesh_count(stream, data, mesh_data) &&
+            graphics::swap_mesh(mesh_data, stream.gpu_ids(), stream.total_mesh_count());
+    }
 }
 
 // NOTE: expects data to contain
@@ -299,9 +344,16 @@ destroy_texture_resource(id::id_type id)
     graphics::remove_texture(id);
 }
 
+bool
+swap_texture_resource(id::id_type id, const void *const data)
+{
+    assert(data);
+    return graphics::swap_texture(id, (const u8 *const)data);
+}
+
 } // anonymous namespace
 
-id::id_type
+[[nodiscard]] id::id_type
 create_resource(const void *const data, asset_type::type type)
 {
     assert(data);
@@ -339,9 +391,28 @@ destroy_resource(id::id_type id, asset_type::type type)
     }
 }
 
+bool
+swap_resource(id::id_type id, const void *const data, asset_type::type type)
+{
+    assert(id::is_valid(id));
+    switch (type)
+    {
+    case asset_type::animation: break;
+    case asset_type::audio:	break;
+    case asset_type::material: break;
+    case asset_type::mesh: return swap_geometry_resource(id, data);
+    case asset_type::skeleton: break;
+    case asset_type::texture: return swap_texture_resource(id, data);
+    default:
+        assert(false);
+    }
+
+    return false;
+}
+
 // NOTE: expect shaders to be an array of pointers to compiled_shaders
 // NOTE: the editor is responsible for making sure that there are no duplicate shaders. If there are, we'll happily add them!
-id::id_type
+[[nodiscard]] id::id_type
 add_shader_group(const u8 *const * shaders, u32 num_shaders, const u32 *const keys)
 {
     assert(shaders && num_shaders && keys);
@@ -402,9 +473,7 @@ get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *
         geometry_hierarchy_stream stream{ pointer };
 
         assert([&]() {
-            const u32 lod_count{ stream.lod_count() };
-            const lod_offset lod_offset{ stream.lod_offsets()[lod_count - 1] };
-            const u32 gpu_id_count{ (u32)lod_offset.offset + (u32)lod_offset.count };
+            const u32 gpu_id_count{ stream.total_mesh_count() };
             return gpu_id_count == id_count;
             }());
 
@@ -425,7 +494,7 @@ get_lod_offsets(const id::id_type *const geometry_ids, const f32 *const threshol
         u8 *const pointer{ geometry_hierarchies[geometry_ids[i]] };
         if ((uintptr_t)pointer & single_mesh_marker)
         {
-            offsets.emplace_back(lod_offset{ 0, 1 });
+            offsets.emplace_back((u16)0, (u16)1);
         }
         else
         {

@@ -37,10 +37,10 @@ public:
         DXCall(hr = device->CreateCommandQueue(&desc, IID_PPV_ARGS(&_cmd_queue)));
         if (FAILED(hr)) goto _error;
         NAME_D3D12_OBJECT(_cmd_queue,
-                          type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
-                          L"GFX Command Queue" :
-                          type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
-                          L"Compute Command Queue" : L"Command Queue");
+            type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
+            L"GFX Command Queue" :
+            type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
+            L"Compute Command Queue" : L"Command Queue");
 
         for (u32 i{ 0 }; i < frame_buffer_count; ++i)
         {
@@ -48,20 +48,20 @@ public:
             DXCall(hr = device->CreateCommandAllocator(type, IID_PPV_ARGS(&frame.cmd_allocator)));
             if (FAILED(hr)) goto _error;
             NAME_D3D12_OBJECT_INDEXED(frame.cmd_allocator, i,
-                                      type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
-                                      L"GFX Command Allocator" :
-                                      type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
-                                      L"Compute Command Allocator" : L"Command Allocator");
+                type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
+                L"GFX Command Allocator" :
+                type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
+                L"Compute Command Allocator" : L"Command Allocator");
         }
 
         DXCall(hr = device->CreateCommandList(0, type, _cmd_frames[0].cmd_allocator, nullptr, IID_PPV_ARGS(&_cmd_list)));
         if (FAILED(hr)) goto _error;
         DXCall(_cmd_list->Close());
         NAME_D3D12_OBJECT(_cmd_list,
-                          type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
-                          L"GFX Command List" :
-                          type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
-                          L"Compute Command List" : L"Command List");
+            type == D3D12_COMMAND_LIST_TYPE_DIRECT ?
+            L"GFX Command List" :
+            type == D3D12_COMMAND_LIST_TYPE_COMPUTE ?
+            L"Compute Command List" : L"Command List");
 
         DXCall(hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&_fence)));
         if (FAILED(hr)) goto _error;
@@ -222,8 +222,8 @@ determine_main_adapter()
 
     // get adapters in descending order of performance
     for (u32 i{ 0 };
-         dxgi_factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter)) != DXGI_ERROR_NOT_FOUND;
-         ++i)
+        dxgi_factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter)) != DXGI_ERROR_NOT_FOUND;
+        ++i)
     {
         // pick the first adapter that supports the minimum feature level.
         if (SUCCEEDED(d3d12_device_factory->CreateDevice(adapter, minimum_feature_level, __uuidof(ID3D12Device), nullptr)))
@@ -263,7 +263,7 @@ process_deferred_releases(u32 frame_idx, bool force_release = false)
 
     // NOTE: The resources could still be in use in previous frames. So we wait
     //       another round before releasing the resources.
-    //      force_release is used during shutdown, where we don't have to wait.
+    //       force_release is used during shutdown, where we don't have to wait.
     if (!force_release && ++deferred_releases_flag[frame_idx] < frame_buffer_count) return;
 
     deferred_releases_flag[frame_idx] = 0;
@@ -274,16 +274,13 @@ process_deferred_releases(u32 frame_idx, bool force_release = false)
     uav_desc_heap.process_deferred_free(frame_idx);
 
     utl::vector<IUnknown*>& resources{ deferred_releases[frame_idx] };
-    if (!resources.empty())
-    {
-        for (auto& resource : resources) release(resource);
-        resources.clear();
-    }
+    for (auto& resource : resources) release(resource);
+    resources.clear();
 }
 
 d3d12_frame_info
 get_d3d12_frame_info(const frame_info& info, constant_buffer& cbuffer,
-                     const d3d12_surface& surface, u32 frame_idx)
+    const d3d12_surface& surface, u32 frame_idx)
 {
     camera::d3d12_camera& camera{ camera::get(info.camera_id) };
     camera.update();
@@ -330,7 +327,7 @@ deferred_release(IUnknown* resource)
 {
     std::lock_guard lock{ deferred_releases_mutex };
     const u32 frame_idx{ current_frame_index() };
-    deferred_releases[frame_idx].push_back(resource);
+    deferred_releases[frame_idx].emplace_back(resource);
     deferred_releases_flag[frame_idx] = 1;
 }
 } // detail namespace
@@ -440,11 +437,11 @@ initialize()
 
     // initialize modules
     if (!(shaders::initialize() &&
-          gpass::initialize() &&
-          fx::initialize() &&
-          upload::initialize() &&
-          content::initialize() &&
-          delight::initialize()))
+        gpass::initialize() &&
+        fx::initialize() &&
+        upload::initialize() &&
+        content::initialize() &&
+        delight::initialize()))
         return failed_init();
 
     NAME_D3D12_OBJECT(main_device, L"Main D3D12 Device");
@@ -461,11 +458,17 @@ shutdown()
 {
     gfx_command.release();
 
+    // Apply pending swaps immediately because shutdown has stopped rendering.
+    for (u32 i{ 0 }; i < frame_buffer_count; ++i)
+    {
+        content::process_resource_swaps(i, true);
+    }
+
     // NOTE: we don't call process_deferred_releases at the end because
     //       some resources (such as swap chains) can't be released before
     //       their depending resources are released.
     for (u32 i{ 0 }; i < frame_buffer_count; ++i)
-    {
+    {        
         process_deferred_releases(i, true);
     }
 
@@ -682,6 +685,8 @@ render_surface(surface_id id, frame_info info)
     constant_buffer& cbuffer{ constant_buffers[frame_idx] };
     cbuffer.clear();
 
+    content::process_resource_swaps(frame_idx);
+
     if (deferred_releases_flag[frame_idx])
     {
         process_deferred_releases(frame_idx);
@@ -692,7 +697,6 @@ render_surface(surface_id id, frame_info info)
 
     const d3d12_frame_info d3d12_info{
         get_d3d12_frame_info(info, cbuffer, surface, frame_idx) };
-
 
     gpass::set_size({ d3d12_info.surface_width, d3d12_info.surface_height });
     d3dx::d3d12_resource_barrier& barriers{ resource_barriers };
@@ -706,9 +710,9 @@ render_surface(surface_id id, frame_info info)
 
     // Depth prepass
     barriers.add(current_back_buffer,
-                 D3D12_RESOURCE_STATE_PRESENT,
-                 D3D12_RESOURCE_STATE_RENDER_TARGET,
-                 D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
+        D3D12_RESOURCE_STATE_PRESENT,
+        D3D12_RESOURCE_STATE_RENDER_TARGET,
+        D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
     gpass::add_transitions_for_depth_prepass(barriers);
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_depth_prepass(cmd_list);
@@ -737,16 +741,16 @@ render_surface(surface_id id, frame_info info)
     // Post-process
     gpass::add_transitions_for_post_process(barriers);
     barriers.add(current_back_buffer,
-                 D3D12_RESOURCE_STATE_PRESENT,
-                 D3D12_RESOURCE_STATE_RENDER_TARGET,
-                 D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
+        D3D12_RESOURCE_STATE_PRESENT,
+        D3D12_RESOURCE_STATE_RENDER_TARGET,
+        D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
     barriers.apply(cmd_list);
     // Will write to the current back buffer, so back buffer is a render target
     fx::post_process(cmd_list, d3d12_info, surface.rtv());
     // after post process
     d3dx::transition_resource(cmd_list, current_back_buffer,
-                              D3D12_RESOURCE_STATE_RENDER_TARGET,
-                              D3D12_RESOURCE_STATE_PRESENT);
+        D3D12_RESOURCE_STATE_RENDER_TARGET,
+        D3D12_RESOURCE_STATE_PRESENT);
 
     // Done recording commands. Now execute commands,
     // signal and increment the fence value for next frame.

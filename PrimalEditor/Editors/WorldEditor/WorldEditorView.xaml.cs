@@ -7,6 +7,7 @@ using PrimalEditor.GameDev;
 using PrimalEditor.GameProject;
 using PrimalEditor.Utilities;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
@@ -115,11 +116,82 @@ partial class WorldEditorView : UserControl
             }
 
             lightSetComboBox.SelectedIndex = index;
+
+            ContentWatcher.ContentModified += OnContentModified;
+        }
+        else
+        {
+            ContentWatcher.ContentModified -= OnContentModified;
         }
 
         Focus();
     }
 
+    /// <summary>
+    /// Updates geometry components that reference a modified or deleted mesh asset. Compatible
+    /// re-imports are handled by the engine's mesh swap; this rebuilds components when the mesh
+    /// layout changes or the asset is deleted, preserving their materials and using the default
+    /// geometry for deleted assets.
+    /// </summary>
+    private void OnContentModified(object sender, ContentModifiedEventArgs e)
+    {
+        var assetInfo = Asset.TryGetAssetInfo(e.FullPath);
+        if (assetInfo is not null && assetInfo.Type != AssetType.Mesh) return;
+
+        var scene = Project.Current?.ActiveScene;
+        if (scene is null) return;
+
+        static bool IsGeometryAffected(Components.Geometry component, AssetInfo assetInfo, string fullPath)
+        {
+            if (!ID.IsValid(component.ContentId)) return false;
+            if (assetInfo is null) return component.FullPath == fullPath;
+            if (component.FullPath != fullPath && component.GeometryGuid != assetInfo.Guid) return false;
+
+            return component.RequiresReload || component.GeometryGuid != assetInfo.Guid;
+        }
+
+        var geometryComponents = scene.GameEntities
+            .Select(static entity => (Entity: entity, Component: entity.GetComponent<Components.Geometry>()))
+            .Where(x => x.Component is not null && IsGeometryAffected(x.Component, assetInfo, e.FullPath))
+            .Select(x => (x.Entity, x.Component, Index: x.Entity.Components.IndexOf(x.Component),
+                Materials: x.Component.MaterialsList.Select(static material => material.Clone()).ToList()))
+            .ToList();
+
+        if (geometryComponents.Count == 0) return;
+
+        var uploadedMaterials = new List<AppliedMaterial>();
+        foreach (var material in geometryComponents.SelectMany(static x => x.Materials))
+        {
+            if (!material.UploadToEngine())
+            {
+                uploadedMaterials.ForEach(static x => x.UnloadFromEngine());
+                geometryComponents.SelectMany(static x => x.Materials)
+                    .Except(uploadedMaterials)
+                    .SelectMany(static x => x.Inputs)
+                    .ToList().ForEach(static x => x.Unload());
+                Logger.Log(MessageType.Error, "Failed to retain applied materials while rebuilding geometry components.");
+                return;
+            }
+
+            uploadedMaterials.Add(material);
+        }
+
+        var enableList = scene.DisableAndUpdate([.. geometryComponents.Select(static x => x.Entity)]);
+        geometryComponents.ForEach(static x => x.Entity.RemoveComponent(x.Component));
+        geometryComponents.ForEach(x =>
+        {
+            var geometry = new Components.Geometry(x.Entity, assetInfo ?? DefaultAssets.DefaultGeometry, x.Materials);
+            if (!x.Entity.AddComponent(geometry, x.Index))
+            {
+                Logger.Log(MessageType.Error, $"Failed to rebuild the geometry component for entity {x.Entity.Name}.");
+            }
+        });
+
+        scene.EnableAndUpdate(enableList);
+        MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>().Refresh();
+        MSEntity.Refresh();
+    }
+    
     private void OnSceneUpdated(object sender, EventArgs e)
     {
         Debug.Assert((sender as Scene)?.Project == Project.Current);
@@ -248,7 +320,7 @@ partial class WorldEditorView : UserControl
     private void OnContentBrowser_Loaded(object sender, RoutedEventArgs e)
         => OnContentBrowser_IsVisibleChanged(sender, default);
 
-    private void OnContentBrowser_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private void OnContentBrowser_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs _)
     {
         if ((sender as FrameworkElement).DataContext is ContentBrowser contentBrowser &&
             string.IsNullOrEmpty(contentBrowser.SelectedFolder?.Trim()))
@@ -331,7 +403,7 @@ partial class WorldEditorView : UserControl
 
     private void OnPauseCommand(object sender, ExecutedRoutedEventArgs e)
     {
-        if(_isRunning)
+        if (_isRunning)
         {
             pauseToggleButton.IsChecked = !_isPaused;
             OnPause_ToggleButton_Click(pauseToggleButton, e);

@@ -42,22 +42,22 @@ public partial class AmbientLightView : UserControl
         {
             var vm = (sender as FrameworkElement).DataContext as MSAmbientLight;
             var textures = files
-                .Where(static x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension && Asset.TryGetAssetInfo(x)?.Type == AssetType.Texture);
+                .Where(static x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension)
+                .Select(static x => Asset.TryGetAssetInfo(x))
+                .Where(static x => x?.Type == AssetType.Texture);
 
             var undoSelection = vm.SelectedLights.Select(static x => (x, x.EnvMap)).ToList();
 
             foreach (var texture in textures)
             {
-                var newEnvMap = Asset.TryGetAssetInfo(texture);
-                // TODO: implement asset flags for AssetInfo so we can determine if a texture is a cube map without having to read it.
-                if (newEnvMap != null && vm.SetEnvMap(newEnvMap))
+                if ((texture.AssetFlags & (long)TextureFlags.IsCubeMap) != 0 && vm.SetEnvMap(texture))
                 {
-                    var redoSelection = vm.SelectedLights.Select(x => (x, newEnvMap)).ToList();
+                    var redoSelection = vm.SelectedLights.Select(x => (x, texture)).ToList();
 
                     Project.UndoRedo.Add(new UndoRedoAction(
                         () => ResetEnvMap(undoSelection),
                         () => ResetEnvMap(redoSelection),
-                        $"Ambient light environment map changed {newEnvMap.FileName}"));
+                        $"Ambient light environment map changed {texture.FileName}"));
                     break;
                 }
             }

@@ -788,6 +788,7 @@ class Texture : Asset
             var compressed = CompressContent();
             Debug.Assert(compressed?.Length > 0);
             Hash = ContentHelper.ComputeHash(compressed);
+            AssetFlags = (long)Flags;
 
             using var writer = new BinaryWriter(File.Open(file, FileMode.Create, FileAccess.Write));
 

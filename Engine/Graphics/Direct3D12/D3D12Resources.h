@@ -76,13 +76,13 @@ public:
     d3d12_buffer() = default;
     explicit d3d12_buffer(const d3d12_buffer_init_info& info, bool is_cpu_accessible);
     DISABLE_COPY(d3d12_buffer);
-    constexpr d3d12_buffer(d3d12_buffer&& o)
+    constexpr d3d12_buffer(d3d12_buffer&& o) noexcept
         : _buffer{ o._buffer }, _gpu_address{ o._gpu_address }, _size{ o._size }
     {
         o.reset();
     }
 
-    constexpr d3d12_buffer& operator=(d3d12_buffer&& o)
+    constexpr d3d12_buffer& operator=(d3d12_buffer&& o) noexcept
     {
         assert(this != &o);
         if (this != &o)
@@ -186,13 +186,13 @@ public:
     uav_clearable_buffer() = default;
     explicit uav_clearable_buffer(const d3d12_buffer_init_info& info);
     DISABLE_COPY(uav_clearable_buffer);
-    constexpr uav_clearable_buffer(uav_clearable_buffer&& o)
+    constexpr uav_clearable_buffer(uav_clearable_buffer&& o) noexcept
         : _buffer{ std::move(o._buffer) }, _uav{ o._uav }, _uav_shader_visible{ o._uav_shader_visible }
     {
         o.reset();
     }
 
-    constexpr uav_clearable_buffer& operator=(uav_clearable_buffer&& o)
+    constexpr uav_clearable_buffer& operator=(uav_clearable_buffer&& o) noexcept
     {
         assert(this != &o);
         if (this != &o)
@@ -279,13 +279,13 @@ public:
     d3d12_texture() = default;
     explicit d3d12_texture(d3d12_texture_init_info info);
     DISABLE_COPY(d3d12_texture);
-    constexpr d3d12_texture(d3d12_texture&& o)
+    constexpr d3d12_texture(d3d12_texture&& o) noexcept
         : _resource{ o._resource }, _srv{ o._srv }
     {
         o.reset();
     }
 
-    constexpr d3d12_texture& operator=(d3d12_texture&& o)
+    constexpr d3d12_texture& operator=(d3d12_texture&& o) noexcept
     {
         assert(this != &o);
         if (this != &o)
@@ -298,6 +298,7 @@ public:
 
     ~d3d12_texture() { release(); }
 
+    void swap(ID3D12Resource* resource, D3D12_SHADER_RESOURCE_VIEW_DESC* srv_desc);
     void release();
     [[nodiscard]] constexpr ID3D12Resource *const resource() const { return _resource; }
     [[nodiscard]] constexpr descriptor_handle srv() const { return _srv; }
@@ -326,14 +327,14 @@ public:
     d3d12_render_texture() = default;
     explicit d3d12_render_texture(d3d12_texture_init_info info);
     DISABLE_COPY(d3d12_render_texture);
-    constexpr d3d12_render_texture(d3d12_render_texture&& o)
+    constexpr d3d12_render_texture(d3d12_render_texture&& o) noexcept
         : _texture{ std::move(o._texture) }, _mip_count{ o._mip_count }
     {
         for (u32 i{ 0 }; i < _mip_count; ++i) _rtv[i] = o._rtv[i];
         o.reset();
     }
 
-    constexpr d3d12_render_texture& operator=(d3d12_render_texture&& o)
+    constexpr d3d12_render_texture& operator=(d3d12_render_texture&& o) noexcept
     {
         assert(this != &o);
         if (this != &o)
@@ -377,13 +378,13 @@ public:
     d3d12_depth_buffer() = default;
     explicit d3d12_depth_buffer(d3d12_texture_init_info info);
     DISABLE_COPY(d3d12_depth_buffer);
-    constexpr d3d12_depth_buffer(d3d12_depth_buffer&& o)
+    constexpr d3d12_depth_buffer(d3d12_depth_buffer&& o) noexcept
         : _texture{ std::move(o._texture) }, _dsv{ o._dsv }
     {
         o._dsv = {};
     }
 
-    constexpr d3d12_depth_buffer& operator=(d3d12_depth_buffer&& o)
+    constexpr d3d12_depth_buffer& operator=(d3d12_depth_buffer&& o) noexcept
     {
         assert(this != &o);
         if (this != &o)
@@ -406,4 +407,4 @@ private:
     d3d12_texture       _texture{};
     descriptor_handle   _dsv{};
 };
-}
+} // namespace primal::graphics::d3d12

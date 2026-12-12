@@ -218,7 +218,6 @@ class Project : ViewModelBase
             }
             return Current;
         }
-
     }
 
     public void Unload()

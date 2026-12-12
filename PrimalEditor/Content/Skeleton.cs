@@ -45,6 +45,7 @@ class Skeleton : Asset
         if (dataLength > 0 && reader.ReadBytes(dataLength) is { } rawData)
         {
             UnpackJointData(rawData);
+            FullPath = file;
             return true;
         }
 

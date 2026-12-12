@@ -480,6 +480,13 @@ DestroyResource(id::id_type id, content::asset_type::type type)
     content::destroy_resource(id, type);
 }
 
+EDITOR_INTERFACE b32
+SwapResource(id::id_type id, u8* data, content::asset_type::type type)
+{
+    assert(id::is_valid(id) && data && type < content::asset_type::count);
+    return content::swap_resource(id, data, type) ? 1 : 0;
+}
+
 EDITOR_INTERFACE id::id_type
 AddShaderGroup(shader_group_data* data)
 {

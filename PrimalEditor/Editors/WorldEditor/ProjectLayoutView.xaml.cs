@@ -144,8 +144,27 @@ partial class ProjectLayoutView : UserControl
                     }
                 }
 
-                // TODO: If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
-                // TODO: add asset flags to AssetInfo, so that we can have more info about textures without reading them.
+                // If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
+                if (!scene.GameEntities.Any(x => x is AmbientLight light && light.LightSetKey == scene.LightSetKey))
+                {
+                    var textures = files
+                        .Where(static x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension)
+                        .Select(static x => Asset.TryGetAssetInfo(x))
+                        .Where(static x => x?.Type == AssetType.Texture);
+
+                    foreach (var texture in textures)
+                    {
+                        if ((texture.AssetFlags & (long)TextureFlags.IsCubeMap) == 0) continue;
+
+                        var ambientLight = new AmbientLight(scene, scene.LightSetKey);
+                        if (ambientLight.SetEnvMap(texture))
+                        {
+                            ambientLight.Name = texture.FileName;
+                            entities.Add(ambientLight);
+                            break;
+                        }
+                    }
+                }
             });
 
             if (entities.Count > 0)

@@ -242,6 +242,15 @@ d3d12_texture::d3d12_texture(d3d12_texture_init_info info)
 }
 
 void
+d3d12_texture::swap(ID3D12Resource* resource, D3D12_SHADER_RESOURCE_VIEW_DESC* srv_desc)
+{
+    assert(resource);
+    core::deferred_release(_resource);
+    _resource = resource;
+    core::device()->CreateShaderResourceView(_resource, srv_desc, _srv.cpu);
+}
+
+void
 d3d12_texture::release()
 {
     core::srv_heap().free(_srv);

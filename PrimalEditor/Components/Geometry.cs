@@ -97,6 +97,8 @@ class Geometry : Component
 
     public IdType ContentId => _geometry?.ContentId ?? ID.INVALID_ID;
     public GeometryMetadata Metadata => _geometry?.Metadata as GeometryMetadata;
+    public string FullPath => _geometry?.AssetInfo?.FullPath;
+    public bool RequiresReload => _geometry?.RequiresReload ?? false;
 
     private static AppliedMaterial CreateAndUploadAppliedMaterial(AssetInfo material)
     {
@@ -120,6 +122,10 @@ class Geometry : Component
                 .Select(lod => new LodWithMaterials(lod.Name, lod.Threshold, [.. lod.Meshes
                 .Select(mesh => new MeshWithMaterial(mesh,
                 index < _materials.Count ? _materials[index++] : CreateAndUploadAppliedMaterial(Material.Default)))]))]);
+
+            // Unload and remove any remaining materials that were not used in the new geometry.
+            _materials.Skip(index).ToList().ForEach(static x => x.UnloadFromEngine());
+            _materials.RemoveRange(index, _materials.Count - index);
         }
 
         Debug.Assert(GeometryWithMaterials != null && GeometryWithMaterials.LODs.Count > 0);
@@ -136,7 +142,7 @@ class Geometry : Component
             Logger.Log(MessageType.Warning, $"Geometry asset with GUID {GeometryGuid} not found for entity {Owner.Name}. Using default geometry.");
         }
         Debug.Assert(assetInfo?.Type == AssetType.Mesh);
-        Debug.Assert(assetInfo?.Guid == GeometryGuid);
+        Debug.Assert(assetInfo?.Guid == GeometryGuid || assetInfo?.Guid == DefaultAssets.DefaultGeometry.Guid);
 
         _materials.ForEach(static x => x.UploadToEngine());
         Debug.Assert(_materials.All(static x => ID.IsValid(x.ContentId)));
@@ -198,7 +204,7 @@ class Geometry : Component
     {
         if (_geometry?.AssetInfo.Guid != guid)
         {
-            UpdateComponent(null, guid);
+            UpdateComponent([.. _materials.Select(x => x.Clone())], guid);
         }
     }
 
@@ -243,6 +249,11 @@ class Geometry : Component
     {
         Debug.Assert(geometry?.Type == AssetType.Mesh);
         GeometryGuid = geometry.Guid;
+    }
+
+    public Geometry(GameEntity owner, AssetInfo geometry, List<AppliedMaterial> materials) : this(owner, geometry)
+    {
+        _materials = materials ?? [];
     }
 }
 
