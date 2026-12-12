@@ -14,7 +14,19 @@ class Animation : Asset
     private static int _nameCounter = 0;
     private byte[] _rawData = [];
 
-    public Guid SkeletonGuid { get; private set; }
+    public AssetInfo Skeleton
+    {
+        get;
+        private set
+        {
+            field = value;
+            if (value == null || value.Type != AssetType.Skeleton)
+            {
+                Logger.Log(MessageType.Error, $"Invalid skeleton GUID in animation file {FileName}");
+            }
+            OnPropertyChanged();
+        }
+    }
 
     public string ClipName
     {
@@ -77,11 +89,14 @@ class Animation : Asset
         using var reader = new BinaryReader(File.Open(file, FileMode.Open, FileAccess.Read));
 
         ReadAssetFileHeader(reader);
-        SkeletonGuid = Guid.ReadFromBinary(reader);
+        var skeletonGuid = Guid.ReadFromBinary(reader);
+        Skeleton = AssetRegistry.GetAssetInfo(skeletonGuid);
+
         var dataLength = reader.ReadInt32();
         if (dataLength > 0 && reader.ReadBytes(dataLength) is { } rawData)
         {
             UnpackAnimationData(rawData);
+            FullPath = file;
             return true;
         }
 
@@ -92,6 +107,8 @@ class Animation : Asset
     {
         throw new NotImplementedException();
     }
+
+    public override List<AssetInfo> GetReferencedAssets() => Skeleton != null && Skeleton.Guid != Guid.Empty ? [Skeleton] : [];
 
     public override IEnumerable<string> Save(string file)
     {
@@ -114,7 +131,7 @@ class Animation : Asset
             using (var writer = new BinaryWriter(File.Open(animationFileName, FileMode.Create, FileAccess.Write)))
             {
                 WriteAssetFileHeader(writer);
-                SkeletonGuid.WriteToBinary(writer);
+                Skeleton.Guid.WriteToBinary(writer);
                 writer.Write(_rawData.Length);
                 writer.Write(_rawData);
             }
@@ -215,11 +232,11 @@ class Animation : Asset
     public bool SetSkeleton(Skeleton skeleton)
     {
         Debug.Assert(skeleton != null);
-        if (skeleton.Guid == SkeletonGuid) return true;
+        if (skeleton.Guid == Skeleton.Guid) return true;
 
         if (skeleton.JointHierarchy.Count == TranslationsPerJoint.Length)
         {
-            SkeletonGuid = skeleton.Guid;
+            Skeleton = skeleton.GetAssetInfo();
             return true;
         }
 
@@ -239,7 +256,7 @@ class Animation : Asset
     {
         if (skeletonGuid == Guid.Empty) throw new InvalidDataException("Invalid skeleton GUID");
         Debug.Assert(data?.Length > 0);
-        SkeletonGuid = skeletonGuid;
+        Skeleton = AssetRegistry.GetAssetInfo(skeletonGuid);
         UnpackAnimationData(data);
     }
 }

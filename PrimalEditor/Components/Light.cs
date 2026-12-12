@@ -327,22 +327,24 @@ class AmbientLight(Scene scene, string lightSetKey) : Light(scene, LightType.Amb
     private bool UploadEnvMap()
     {
         Debug.Assert(EnvMap != null && EnvMap.Guid != Guid.Empty && EnvMap.Type == AssetType.Texture);
-        // TODO: implement asset flags for AssetInfo so we can determine if a texture is a cube map without having to read it.
-        var texture = new Texture(EnvMap);
-        if (texture.IsPrefilteredIBL)
+        if ((EnvMap.AssetFlags & (long)TextureFlags.IsCubeMap) != 0)
         {
-            Debug.Assert(texture.IBLPair != null);
-            var ibl1Info = EnvMap;
-            var ibl2Info = texture.IBLPair.GetAssetInfo();
-            var ibl1 = UploadedAsset.AddToScene(ibl1Info, texture);
-            var ibl2 = UploadedAsset.AddToScene(ibl2Info, texture.IBLPair);
-            _uploadedSpecularIBL = texture.IsSpecularIBL ? ibl1 : ibl2;
-            _uploadedDiffuseIBL = texture.IsDiffuseIBL ? ibl1 : ibl2;
-            //Use the asset info of specular component, because it has better icon.
-            if (texture.IsDiffuseIBL) EnvMap = ibl2Info;
-            Debug.Assert(_uploadedDiffuseIBL != _uploadedSpecularIBL);
+            var texture = new Texture(EnvMap);
+            if (texture.IsPrefilteredIBL)
+            {
+                Debug.Assert(texture.IBLPair != null);
+                var ibl1Info = EnvMap;
+                var ibl2Info = texture.IBLPair.GetAssetInfo();
+                var ibl1 = UploadedAsset.AddToScene(ibl1Info, texture);
+                var ibl2 = UploadedAsset.AddToScene(ibl2Info, texture.IBLPair);
+                _uploadedSpecularIBL = texture.IsSpecularIBL ? ibl1 : ibl2;
+                _uploadedDiffuseIBL = texture.IsDiffuseIBL ? ibl1 : ibl2;
+                //Use the asset info of specular component, because it has better icon.
+                if (texture.IsDiffuseIBL) EnvMap = ibl2Info;
+                Debug.Assert(_uploadedDiffuseIBL != _uploadedSpecularIBL);
 
-            return true;
+                return true;
+            }
         }
 
         Logger.Log(MessageType.Warning, $"Texture {EnvMap.FileName} is not an environment map and cannot be used for the ambient light.");
@@ -908,7 +910,7 @@ class MSAmbientLight(List<GameEntity> entities) : MSLight<AmbientLight>(entities
                     }
 
                     return true;
-                }            
+                }
         }
 
         return base.UpdateGameEntities(propertyName);

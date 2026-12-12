@@ -58,6 +58,7 @@ sealed class AssetInfo
     public DateTime ImportDate { get; set; }
     public Guid Guid { get; set; }
     public byte[] Hash { get; set; }
+    public long AssetFlags { get; set; }
 }
 
 abstract class AssetMetadata { }
@@ -90,6 +91,12 @@ abstract class Asset : ViewModelBase
     public DateTime ImportDate { get; protected set; }
     public byte[] Hash { get; protected set; }
 
+    /// <summary>
+    /// Gets the asset-specific flags. Can be used freely by different asset types
+    /// in order to communicate certain properties through AssetInfo.
+    /// </summary>
+    public long AssetFlags { get; protected set; }
+
     public abstract AssetMetadata GetMetadata();
     public abstract bool Import(string file);
     public abstract bool Load(string file);
@@ -107,6 +114,7 @@ abstract class Asset : ViewModelBase
             ImportDate = ImportDate,
             Guid = Guid,
             Hash = Hash,
+            AssetFlags = AssetFlags,
         };
 
     private static AssetInfo GetAssetInfo(BinaryReader reader)
@@ -125,6 +133,7 @@ abstract class Asset : ViewModelBase
         }
         var iconSize = reader.ReadInt32();
         info.Icon = reader.ReadBytes(iconSize);
+        info.AssetFlags = reader.ReadInt64();
 
         return info;
     }
@@ -168,6 +177,7 @@ abstract class Asset : ViewModelBase
 
         writer.Write(Icon.Length);
         writer.Write(Icon);
+        writer.Write(AssetFlags);
     }
 
     protected void ReadAssetFileHeader(BinaryReader reader)
@@ -179,6 +189,7 @@ abstract class Asset : ViewModelBase
         ImportDate = info.ImportDate;
         Hash = info.Hash;
         Icon = info.Icon;
+        AssetFlags = info.AssetFlags;
     }
 
     protected Asset(AssetType type)
@@ -192,28 +203,41 @@ class UploadedAsset
 {
     public IdType ContentId { get; private set; } = ID.INVALID_ID;
     public int ReferenceCount { get; private set; }
-    public AssetInfo AssetInfo { get; init; }
-    public AssetMetadata Metadata { get; init; }
+    public bool RequiresReload { get; private set; }
+    public AssetInfo AssetInfo { get; private set; }
+    public AssetMetadata Metadata { get; private set; }
     private List<UploadedAsset> _referencedAssets = [];
 
     private static readonly Lock _lock = new();
     // NOTE: use a lock to synchronize access to _uploadedAssets across multiple threads.
     private static readonly Dictionary<Guid, UploadedAsset> _uploadedAssets = [];
+    private static readonly Dictionary<(IdType ContentId, AssetType Type), UploadedAsset> _uploadedAssetsByContentId = [];
+
+    private static Asset LoadAsset(AssetInfo assetInfo)
+    {
+        var fileExists = File.Exists(assetInfo.FullPath);
+        if (!fileExists)
+        {
+            Logger.Log(MessageType.Warning, $"Asset file {assetInfo.FullPath} does not exist. The default {assetInfo.Type} will be used.");
+        }
+
+        return assetInfo.Type switch
+        {
+            AssetType.Animation => null,
+            AssetType.Audio => null,
+            AssetType.Material => null,
+            AssetType.Mesh => new Geometry(fileExists ? assetInfo : Geometry.Default),
+            AssetType.Skeleton => null,
+            AssetType.Texture => new Texture(fileExists ? assetInfo : Texture.Default),
+            _ => null
+        };
+    }
 
     private static UploadedAsset UploadAssetToEngine(AssetInfo assetInfo, Asset asset = null)
     {
         Debug.Assert(assetInfo != null);
 
-        asset ??= assetInfo.Type switch
-        {
-            AssetType.Animation => null,
-            AssetType.Audio => null,
-            AssetType.Material => null,
-            AssetType.Mesh => new Geometry(assetInfo),
-            AssetType.Skeleton => null,
-            AssetType.Texture => new Texture(assetInfo),
-            _ => null
-        };
+        asset ??= LoadAsset(assetInfo);
 
         Debug.Assert(asset != null);
 
@@ -266,6 +290,7 @@ class UploadedAsset
                 if (ID.IsValid(uploadedAsset.ContentId))
                 {
                     _uploadedAssets[key] = uploadedAsset;
+                    _uploadedAssetsByContentId[(uploadedAsset.ContentId, uploadedAsset.AssetInfo.Type)] = uploadedAsset;
                 }
                 else
                 {
@@ -283,7 +308,9 @@ class UploadedAsset
     {
         lock (_lock)
         {
-            Debug.Assert(uploadedAsset != null && _uploadedAssets.ContainsKey(uploadedAsset.AssetInfo.Guid));
+            Debug.Assert(uploadedAsset != null &&
+                _uploadedAssets.ContainsKey(uploadedAsset.AssetInfo.Guid) &&
+                _uploadedAssetsByContentId.ContainsKey((uploadedAsset.ContentId, uploadedAsset.AssetInfo.Type)));
 
             uploadedAsset._referencedAssets.ForEach(RemoveFromScene);
             --uploadedAsset.ReferenceCount;
@@ -291,7 +318,39 @@ class UploadedAsset
             {
                 UnloadAssetFromEngine(uploadedAsset);
                 _uploadedAssets.Remove(uploadedAsset.AssetInfo.Guid);
+                _uploadedAssetsByContentId.Remove((uploadedAsset.ContentId, uploadedAsset.AssetInfo.Type));
                 uploadedAsset.ContentId = ID.INVALID_ID;
+            }
+        }
+    }
+
+    public static void SwapAsset(AssetInfo assetInfo)
+    {
+        lock (_lock)
+        {
+            if (_uploadedAssets.TryGetValue(assetInfo.Guid, out var uploadedAsset))
+            {
+                Debug.Assert(ID.IsValid(uploadedAsset.ContentId) && uploadedAsset.AssetInfo.Type == assetInfo.Type);
+                var asset = LoadAsset(assetInfo);
+                Debug.Assert(asset != null);
+
+                if (asset != null)
+                {
+                    var data = asset.PackForEngine();
+                    var swapped = EngineAPI.SwapResource(uploadedAsset.ContentId, data, (int)assetInfo.Type) != 0;
+                    var isMesh = assetInfo.Type == AssetType.Mesh;
+
+                    if (swapped || isMesh)
+                    {
+                        uploadedAsset.RequiresReload = !swapped && isMesh;
+                        uploadedAsset.AssetInfo = asset.GetAssetInfo();
+                        uploadedAsset.Metadata = asset.GetMetadata();
+                    }
+                    else
+                    {
+                        Logger.Log(MessageType.Error, $"Failed to swap asset {assetInfo.FileName} in engine.");
+                    }
+                }
             }
         }
     }
@@ -299,9 +358,21 @@ class UploadedAsset
     public static IdType GetContentId(Guid id)
     {
         Debug.Assert(id != Guid.Empty);
-        lock (_lock) { return _uploadedAssets.TryGetValue(id, out var uploadedAsset) ? uploadedAsset.ContentId : ID.INVALID_ID; }
+        lock (_lock)
+        {
+            return _uploadedAssets.TryGetValue(id, out var uploadedAsset) ? uploadedAsset.ContentId : ID.INVALID_ID;
+        }
     }
 
-    // Note: can only be created by UploadedAsset.AddToScene()
+    public static UploadedAsset GetUploadedAsset(IdType contentId, AssetType type)
+    {
+        Debug.Assert(ID.IsValid(contentId));
+        lock (_lock)
+        {
+            return _uploadedAssetsByContentId.TryGetValue((contentId, type), out var uploadedAsset) ? uploadedAsset : null;
+        }
+    }
+
+    // NOTE: can only be created by UploadedAsset.AddToScene()
     private UploadedAsset() { }
 }

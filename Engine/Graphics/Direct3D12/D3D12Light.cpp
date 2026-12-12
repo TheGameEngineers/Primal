@@ -176,7 +176,7 @@ public:
 
             add_cullable_light_parameters(info, index);
             add_light_culling_info(info, index);
-            const light_id id{ _owners.add(light_owner{ game_entity::entity_id{ info.entity_id }, index, info.type, info.is_enabled }) };
+            const light_id id{ _owners.add(game_entity::entity_id{ info.entity_id }, index, info.type, info.is_enabled) };
             _cullable_entity_ids[index] = _owners[id].entity_id;
             _cullable_owners[index] = id;
             make_dirty(index);
@@ -990,7 +990,8 @@ get_entity_id(const light_set& set, light_id id, void *const data, [[maybe_unuse
 
 constexpr void
 dummy_set(light_set&, light_id, const void *const, u32)
-{}
+{
+}
 
 using set_function = void(*)(light_set&, light_id, const void *const, u32);
 using get_function = void(*)(const light_set&, light_id, void *const, u32);

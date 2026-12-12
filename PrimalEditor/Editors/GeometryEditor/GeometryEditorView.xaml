@@ -15,6 +15,7 @@
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.Resources>
         <content:ImageToRectConverter x:Key="imageToRectConverter"/>
+        <ed:TextureToIBLConverter x:Key="textureToIBLConverter"/>
         <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource LightTextBlockStyle}"/>
     </UserControl.Resources>
     <UserControl.DataContext>
@@ -51,9 +52,9 @@
                 <StackPanel Orientation="Horizontal" Margin="10,0,5,0">
                     <TextBlock Text="Env. Map:" Margin="0,0,5,0"/>
                     <Grid>
-                        <ComboBox ItemsSource="{Binding Source={x:Static content:AssetRegistry.Textures}}" Margin="2,0,0,0" Focusable="False" Padding="0"
-                                  FocusVisualStyle="{x:Null}" SelectionChanged="OnAmbientLight_ComboBox_SelectionChanged" Width="48" Cursor="Hand"
-                                  IsReadOnly="True" IsEditable="True">
+                        <ComboBox ItemsSource="{Binding Source={x:Static content:AssetRegistry.Textures}, Converter={StaticResource textureToIBLConverter}}"
+                                  Margin="2,0,0,0" Focusable="False" Padding="0" FocusVisualStyle="{x:Null}" IsReadOnly="True" IsEditable="True"
+                                  SelectionChanged="OnAmbientLight_ComboBox_SelectionChanged" Width="48" Cursor="Hand">
                             <ComboBox.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <WrapPanel Orientation="Horizontal" Width="380"/>

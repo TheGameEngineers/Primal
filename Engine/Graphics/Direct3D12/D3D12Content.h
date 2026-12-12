@@ -7,6 +7,7 @@ namespace primal::graphics::d3d12::content {
 
 bool initialize();
 void shutdown();
+void process_resource_swaps(u32 frame_idx, bool force_swap = false);
 
 namespace submesh {
 
@@ -21,12 +22,14 @@ struct views_cache
 
 void add(const u8 *const data, id::id_type *const ids, u32 count);
 void remove(const id::id_type *const ids, u32 count);
+bool swap(const u8 *const data, const id::id_type *const ids, u32 count);
 void get_views(const id::id_type *const gpu_ids, u32 id_count, const views_cache& cache);
 } // namespace submesh
 
 namespace texture {
 id::id_type add(const u8* const data);
 void remove(id::id_type id);
+bool swap(id::id_type id, const u8* const data);
 void get_descriptor_indices(const id::id_type *const texture_ids, u32 id_count, u32 *const indices);
 } // namespace texture
 

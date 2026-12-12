@@ -639,6 +639,12 @@ remove_mesh(const id::id_type *const ids, u32 count)
     gfx.resources.remove_mesh(ids, count);
 }
 
+bool
+swap_mesh(const u8 *const data, const id::id_type *const ids, u32 count)
+{
+    return gfx.resources.swap_mesh(data, ids, count);
+}
+
 id::id_type
 add_texture(const u8 *const data)
 {
@@ -649,6 +655,12 @@ void
 remove_texture(id::id_type id)
 {
     gfx.resources.remove_texture(id);
+}
+
+bool
+swap_texture(id::id_type id, const u8 *const data)
+{
+    return gfx.resources.swap_texture(id, data);
 }
 
 id::id_type

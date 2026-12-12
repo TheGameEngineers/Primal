@@ -194,6 +194,9 @@ namespace PrimalEditor.DllWrappers
         [LibraryImport(_engineDll)]
         public static partial void DestroyResource(IdType id, int type);
 
+        [LibraryImport(_engineDll)]
+        public static partial int SwapResource(IdType id, [In] byte[] data, int type);
+
         [DllImport(_engineDll)]
         private static extern IdType AddShaderGroup([In] ShaderGroupData data);
 

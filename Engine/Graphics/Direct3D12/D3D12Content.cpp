@@ -21,7 +21,7 @@ struct submesh_view
     D3D12_VERTEX_BUFFER_VIEW    position_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW    element_buffer_view{};
     D3D12_INDEX_BUFFER_VIEW     index_buffer_view{};
-    D3D_PRIMITIVE_TOPOLOGY      primitive_topology;
+    D3D_PRIMITIVE_TOPOLOGY      primitive_topology{};
     u32                         elements_type{};
     u32                         resource_index{ u32_invalid_id }; // index of the mesh buffer resource.
 };
@@ -35,7 +35,29 @@ struct d3d12_render_item
     id::id_type depth_pso_id;
 };
 
-utl::free_list<ID3D12Resource*>                 mesh_buffers{};
+struct mesh_swap
+{
+    ID3D12Resource*             resource{ nullptr };
+    utl::vector<submesh_view>   submesh_views;
+    utl::vector<id::id_type>    submesh_gpu_ids;
+    u32                         resource_index{ u32_invalid_id };
+};
+
+struct texture_swap
+{
+    d3d12_texture_init_info         info{};
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+    id::id_type                     texture_id;
+    bool                            use_srv_desc{ false };
+};
+
+struct mesh_buffer_resource
+{
+    ID3D12Resource* resource{ nullptr };
+    u32             mesh_count{ 0 };
+};
+
+utl::free_list<mesh_buffer_resource>            mesh_buffers{};
 utl::free_list<submesh_view>                    submesh_views{};
 std::mutex                                      mesh_mutex{};
 
@@ -61,6 +83,11 @@ struct {
     utl::vector<primal::content::lod_offset>    lod_offsets;
     utl::vector<id::id_type>                    geometry_ids;
 } frame_cache;
+
+utl::vector<mesh_swap>      mesh_swaps[frame_buffer_count]{};
+u32                         mesh_swaps_flag[frame_buffer_count]{};
+utl::vector<texture_swap>   texture_swaps[frame_buffer_count]{};
+u32                         texture_swaps_flag[frame_buffer_count]{};
 
 id::id_type create_root_signature(material_type::type type, shader_flags::flags flags);
 
@@ -468,6 +495,82 @@ create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_topology,
 
     return id_pair;
 }
+
+// NOTE: Expects 'data' to contain:
+// 
+// u32 size_of_mesh_data
+// struct{
+//     u8 positions[sizeof(f32) * 3 * vertex_count],     // sizeof(positions) must be a multiple of 4 bytes. Pad if needed.
+//     u8 elements[elements_size * vertex_count],        // sizeof(elements) must be a multiple of 4 bytes. Pad if needed.
+//     u8 indices[index_size * index_count],             // sizeof(indices) must be a multiple of 4 bytes. Pad if needed.
+// } submesh_data[total_submesh_count]
+// 
+// struct{
+//     u32 elements_size, u32 vertex_count,
+//     u32 index_count, u32 elements_type, u32 primitive_topology
+// } submesh_info[total_submesh_count]
+//
+// Remarks:
+// - Position and element buffers should be padded to be a multiple of 4 bytes in length.
+//   This 16 bytes is defined as D3D12_STANDARD_MAXIMUM_ELEMENT_ALIGNMENT_BYTE_MULTIPLE.
+mesh_swap
+create_resource_from_mesh_data(const u8 *const data, u32 count)
+{
+    assert(data && count);
+
+    mesh_swap swap{};
+    utl::blob_stream_reader blob{ data };
+    const u32 mesh_data_size{ blob.read<u32>() };
+    swap.resource = d3dx::create_buffer(blob.position(), mesh_data_size);
+    D3D12_GPU_VIRTUAL_ADDRESS address{ swap.resource->GetGPUVirtualAddress() };
+    blob.skip(mesh_data_size); // skip the mesh data to read submesh info.   
+
+    constexpr u32 alignment{ D3D12_STANDARD_MAXIMUM_ELEMENT_ALIGNMENT_BYTE_MULTIPLE };
+
+    for (u32 i{ 0 }; i < count; ++i)
+    {
+        const u32 element_size{ blob.read<u32>() };
+        const u32 vertex_count{ blob.read<u32>() };
+        const u32 index_count{ blob.read<u32>() };
+        const u32 elements_type{ blob.read<u32>() };
+        const u32 primitive_topology{ blob.read<u32>() };
+        const u32 index_size{ (u32)((vertex_count < (1 << 16)) ? sizeof(u16) : sizeof(u32)) };
+
+        // NOTE: element size may be 0, for position-only vertex formats.
+        const u32 position_buffer_size{ (u32)sizeof(math::v3) * vertex_count };
+        const u32 element_buffer_size{ element_size * vertex_count };
+        const u32 index_buffer_size{ index_size * index_count };
+
+        const u32 aligned_position_buffer_size{ (u32)math::align_size_up<alignment>(position_buffer_size) };
+        const u32 aligned_element_buffer_size{ (u32)math::align_size_up<alignment>(element_buffer_size) };
+        const u32 aligned_index_buffer_size{ (u32)math::align_size_up<alignment>(index_buffer_size) };
+
+        submesh_view& view{ swap.submesh_views.emplace_back() };
+        view.position_buffer_view.BufferLocation = address;
+        view.position_buffer_view.SizeInBytes = position_buffer_size;
+        view.position_buffer_view.StrideInBytes = sizeof(math::v3);
+
+        if (element_size)
+        {
+            view.element_buffer_view.BufferLocation = address + aligned_position_buffer_size;
+            view.element_buffer_view.SizeInBytes = element_buffer_size;
+            view.element_buffer_view.StrideInBytes = element_size;
+        }
+
+        view.index_buffer_view.BufferLocation = address + aligned_position_buffer_size + aligned_element_buffer_size;
+        view.index_buffer_view.SizeInBytes = index_buffer_size;
+        view.index_buffer_view.Format = (index_size == sizeof(u16)) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
+
+        view.primitive_topology = get_d3d_primitive_topology((primitive_topology::type)primitive_topology);
+        view.elements_type = elements_type;
+        // NOTE: view.resource_index  will be set to resource_id later
+
+        address += aligned_position_buffer_size + aligned_element_buffer_size + aligned_index_buffer_size;
+    }
+
+    return swap;
+}
+
 // NOTE: expects data to contain
 // struct {
 //     u32 width, height, array_size (or depth), flags, mip_levels, format,
@@ -476,7 +579,7 @@ create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_topology,
 //         u8 image[mip_level][slice_pitch * depth_per_mip],
 //     } images[]
 // } texture
-d3d12_texture
+texture_swap
 create_resource_from_texture_data(const u8 *const data)
 {
     assert(data);
@@ -614,12 +717,13 @@ create_resource_from_texture_data(const u8 *const data)
 
     assert(resource);
 
-    D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc{};
-    d3d12_texture_init_info info{};
+    texture_swap swap{};
+    d3d12_texture_init_info& info{ swap.info };
     info.resource = resource;
 
     if (flags & primal::content::texture_flags::is_cube_map)
     {
+        D3D12_SHADER_RESOURCE_VIEW_DESC& srv_desc{ swap.srv_desc };
         assert(array_size % 6 == 0);
         srv_desc.Format = format;
         srv_desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
@@ -639,10 +743,10 @@ create_resource_from_texture_data(const u8 *const data)
             srv_desc.TextureCube.ResourceMinLODClamp = 0.0f;
         }
 
-        info.srv_desc = &srv_desc;
+        swap.use_srv_desc = true;
     }
 
-    return d3d12_texture{ info };
+    return swap;
 }
 
 } // anonymous namespace
@@ -684,6 +788,50 @@ shutdown()
     pipeline_states.clear();
 }
 
+void
+process_resource_swaps(u32 frame_idx, bool force_swap)
+{
+    if (texture_swaps_flag[frame_idx])
+    {
+        std::lock_guard lock{ texture_mutex };
+        if (!force_swap && ++texture_swaps_flag[frame_idx] < frame_buffer_count) return;
+
+        texture_swaps_flag[frame_idx] = 0;
+        utl::vector<texture_swap>& swaps{ texture_swaps[frame_idx] };
+        for (texture_swap& swap : swaps)
+        {
+            assert(id::is_valid(swap.texture_id));
+            d3d12_texture& texture{ textures[swap.texture_id] };
+            texture.swap(swap.info.resource, swap.use_srv_desc ? &swap.srv_desc : nullptr);
+        }
+        swaps.clear();
+    } 
+
+    if(mesh_swaps_flag[frame_idx])
+    {
+        std::lock_guard lock{ mesh_mutex };
+        if (!force_swap && ++mesh_swaps_flag[frame_idx] < frame_buffer_count) return;
+
+        mesh_swaps_flag[frame_idx] = 0;
+        utl::vector<mesh_swap>& swaps{ mesh_swaps[frame_idx] };
+        for (mesh_swap& swap : swaps)
+        {
+            assert(id::is_valid(swap.resource_index));
+            mesh_buffer_resource& old_resource{ mesh_buffers[swap.resource_index] };
+            ID3D12Resource* old_resource_ptr{ old_resource.resource };
+            assert(old_resource.mesh_count == swap.submesh_gpu_ids.size());
+            old_resource.resource = swap.resource;
+
+            for (u32 i{ 0 }; i < old_resource.mesh_count; ++i)
+            {
+                submesh_views[swap.submesh_gpu_ids[i]] = swap.submesh_views[i];
+            }
+            core::deferred_release(old_resource_ptr);
+        }
+        swaps.clear();
+    }
+}
+
 namespace submesh {
 
 // NOTE: Expects 'data' to contain:
@@ -707,60 +855,18 @@ void
 add(const u8 *const data, id::id_type *const ids, u32 count)
 {
     assert(data && ids && count);
-
-    utl::blob_stream_reader blob{ data };
-    const u32 mesh_data_size{ blob.read<u32>() };
-    ID3D12Resource* resource{ d3dx::create_buffer(blob.position(), mesh_data_size) };
-    D3D12_GPU_VIRTUAL_ADDRESS address{ resource->GetGPUVirtualAddress() };
-    blob.skip(mesh_data_size); // skip the mesh data to read submesh info.
+    mesh_swap swap{ create_resource_from_mesh_data(data, count) };
+    assert(swap.submesh_views.size() == count);
 
     std::lock_guard lock{ mesh_mutex };
 
-    const u32 resource_id{ mesh_buffers.add(resource) };
-
-    constexpr u32 alignment{ D3D12_STANDARD_MAXIMUM_ELEMENT_ALIGNMENT_BYTE_MULTIPLE };
+    const u32 resource_id{ mesh_buffers.add(swap.resource, count) };
 
     for (u32 i{ 0 }; i < count; ++i)
-    {
-        const u32 element_size{ blob.read<u32>() };
-        const u32 vertex_count{ blob.read<u32>() };
-        const u32 index_count{ blob.read<u32>() };
-        const u32 elements_type{ blob.read<u32>() };
-        const u32 primitive_topology{ blob.read<u32>() };
-        const u32 index_size{ (u32)((vertex_count < (1 << 16)) ? sizeof(u16) : sizeof(u32)) };
-
-        // NOTE: element size may be 0, for position-only vertex formats.
-        const u32 position_buffer_size{ (u32)sizeof(math::v3) * vertex_count };
-        const u32 element_buffer_size{ element_size * vertex_count };
-        const u32 index_buffer_size{ index_size * index_count };
-
-        const u32 aligned_position_buffer_size{ (u32)math::align_size_up<alignment>(position_buffer_size) };
-        const u32 aligned_element_buffer_size{ (u32)math::align_size_up<alignment>(element_buffer_size) };
-        const u32 aligned_index_buffer_size{ (u32)math::align_size_up<alignment>(index_buffer_size) };
-
-        submesh_view view{};
-        view.position_buffer_view.BufferLocation = address;
-        view.position_buffer_view.SizeInBytes = position_buffer_size;
-        view.position_buffer_view.StrideInBytes = sizeof(math::v3);
-
-        if (element_size)
-        {
-            view.element_buffer_view.BufferLocation = address + aligned_position_buffer_size;
-            view.element_buffer_view.SizeInBytes = element_buffer_size;
-            view.element_buffer_view.StrideInBytes = element_size;
-        }
-
-        view.index_buffer_view.BufferLocation = address + aligned_position_buffer_size + aligned_element_buffer_size;
-        view.index_buffer_view.SizeInBytes = index_buffer_size;
-        view.index_buffer_view.Format = (index_size == sizeof(u16)) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
-
-        view.primitive_topology = get_d3d_primitive_topology((primitive_topology::type)primitive_topology);
-        view.elements_type = elements_type;
+    {        
+        submesh_view& view{ swap.submesh_views[i] };
         view.resource_index = resource_id;
-
         ids[i] = submesh_views.add(view);
-
-        address += aligned_position_buffer_size + aligned_element_buffer_size + aligned_index_buffer_size;
     }
 }
 
@@ -777,8 +883,54 @@ remove(const id::id_type *const ids, u32 count)
         submesh_views.remove(ids[i]);
     }
 
-    core::deferred_release(mesh_buffers[resource_id]);
+    core::deferred_release(mesh_buffers[resource_id].resource);
     mesh_buffers.remove(resource_id);
+}
+
+bool
+swap(const u8 *const data, const id::id_type *const ids, u32 count)
+{
+    assert(data && ids && count);
+    for (u32 i{ 0 }; i < count; ++i)
+    {
+        if (!id::is_valid(ids[i])) return false;
+    }
+
+    mesh_swap swap{ create_resource_from_mesh_data(data, count) };
+    assert(swap.submesh_views.size() == count);
+    
+    std::lock_guard lock{ mesh_mutex };
+
+    swap.resource_index = submesh_views[ids[0]].resource_index;
+    if (swap.resource_index == u32_invalid_id)
+    {
+        core::deferred_release(swap.resource);
+        return false;
+    }
+
+    const mesh_buffer_resource& old_resource{ mesh_buffers[swap.resource_index] };
+    assert(old_resource.mesh_count == count);
+    if (old_resource.mesh_count != count)
+    {
+        core::deferred_release(swap.resource);
+        return false;
+    }
+
+    for (u32 i{ 0 }; i < count; ++i)
+    {
+        if (submesh_views[ids[i]].resource_index != swap.resource_index)
+        {
+            core::deferred_release(swap.resource);
+            return false;
+        }
+        swap.submesh_gpu_ids.emplace_back(ids[i]);
+        swap.submesh_views[i].resource_index = swap.resource_index;
+    }
+
+    const u32 frame_idx{ core::current_frame_index() };
+    mesh_swaps[frame_idx].emplace_back(swap);
+    mesh_swaps_flag[frame_idx] = 1;
+    return true;
 }
 
 void
@@ -814,10 +966,14 @@ id::id_type
 add(const u8* const data)
 {
     assert(data);
-    d3d12_texture texture{ create_resource_from_texture_data(data) };
+    texture_swap swap{ create_resource_from_texture_data(data) };
+    if (swap.use_srv_desc)
+    {
+        swap.info.srv_desc = &swap.srv_desc;
+    }
 
     std::lock_guard lock{ texture_mutex };
-    const id::id_type id{ textures.add(std::move(texture)) };
+    const id::id_type id{ textures.add(swap.info) };
     descriptor_indices.add(textures[id].srv().index);
     return id;
 }
@@ -828,6 +984,20 @@ remove(id::id_type id)
     std::lock_guard lock{ texture_mutex };
     textures.remove(id);
     descriptor_indices.remove(id);
+}
+
+bool
+swap(id::id_type id, const u8* const data)
+{
+    assert(data && id::is_valid(id));
+    const u32 frame_idx{ core::current_frame_index() };
+    texture_swap swap{ create_resource_from_texture_data(data) };
+    swap.texture_id = id;
+
+    std::lock_guard lock{ texture_mutex };
+    texture_swaps[frame_idx].emplace_back(swap);
+    texture_swaps_flag[frame_idx] = 1;
+    return true;
 }
 
 void

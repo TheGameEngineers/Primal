@@ -76,8 +76,7 @@ static class AssetRegistry
 
             if (isNew || _assetsFileDictionary[file].RegisterTime.IsOlder(fileInfo.LastWriteTime))
             {
-                info ??= Asset.GetAssetInfo(file);
-                Debug.Assert(info != null);
+                info ??= Asset.GetAssetInfo(file) ?? throw new InvalidOperationException("Failed to get asset info.");
                 info.RegisterTime = DateTime.Now;
 
                 // Handle the case when the same asset file was imported using a different guid.
@@ -152,6 +151,7 @@ static class AssetRegistry
                     info.Guid = new(reader.ReadString());
                     var hashSize = reader.ReadInt32();
                     info.Hash = (hashSize > 0) ? reader.ReadBytes(hashSize) : null;
+                    info.AssetFlags = reader.ReadInt64();
 
                     var fileInfo = new FileInfo(info.FullPath);
 
@@ -202,13 +202,14 @@ static class AssetRegistry
                 {
                     writer.Write(info.Hash);
                 }
+                writer.Write(info.AssetFlags);
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
             Logger.Log(MessageType.Warning, $"Failed to write Asset Registry cache file: {ex.Message}");
-            File.Delete(_cachePath); // If saving fails, delete the cache file to avoid using curropted version.
+            File.Delete(_cachePath); // If saving fails, delete the cache file to avoid using corrupted version.
         }
     }
 
@@ -223,6 +224,11 @@ static class AssetRegistry
             else if (File.Exists(e.FullPath))
             {
                 RegisterAsset(e.FullPath);
+
+                if (_assetsFileDictionary.TryGetValue(e.FullPath, out var info))
+                {
+                    UploadedAsset.SwapAsset(info);
+                }
             }
 
             _assets.Where(static x => !File.Exists(x.FullPath)).ToList().ForEach(static x => UnregisterAsset(x.FullPath));
