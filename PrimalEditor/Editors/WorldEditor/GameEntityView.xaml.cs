@@ -185,10 +185,16 @@ partial class GameEntityView : UserControl
     {
         var scene = changedEntities[0].Entity.ParentScene;
         var enableList = scene.DisableAndUpdate([.. changedEntities.Select(x => x.Entity)]);
-        changedEntities.ForEach(x => action(x.Entity, x.Component, x.Index));
-        MSEntity.RestoreEntityStates(changedEntities.Select(x => x.Entity));
-        scene.EnableAndUpdate(enableList);
-        MSEntity.Refresh();
+        try
+        {
+            changedEntities.ForEach(x => action(x.Entity, x.Component, x.Index));
+            MSEntity.RestoreEntityStates(changedEntities.Select(x => x.Entity));
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+            MSEntity.Refresh();
+        }
     }
 
     private void AddComponent(ComponentType componentType, object data)
@@ -198,16 +204,21 @@ partial class GameEntityView : UserControl
         var vm = DataContext as MSEntity;
         var enableList = vm.ParentScene.DisableAndUpdate(vm.SelectedEntities);
 
-        foreach (var entity in vm.SelectedEntities)
+        try
         {
-            var component = creationFunction(entity, data);
-            if (entity.AddComponent(component))
+            foreach (var entity in vm.SelectedEntities)
             {
-                changedEntities.Add((entity, component, entity.Components.Count - 1));
+                var component = creationFunction(entity, data);
+                if (entity.AddComponent(component))
+                {
+                    changedEntities.Add((entity, component, entity.Components.Count - 1));
+                }
             }
         }
-
-        vm.ParentScene.EnableAndUpdate(enableList);
+        finally
+        {
+            vm.ParentScene.EnableAndUpdate(enableList);
+        }
 
         if (changedEntities.Count > 0)
         {
@@ -226,17 +237,22 @@ partial class GameEntityView : UserControl
         var vm = DataContext as MSEntity;
         var enableList = vm.ParentScene.DisableAndUpdate(vm.SelectedEntities);
 
-        foreach (var entity in vm.SelectedEntities)
+        try
         {
-            if (entity.GetComponent(componentType) is { } component)
+            foreach (var entity in vm.SelectedEntities)
             {
-                var index = entity.Components.IndexOf(component);
-                entity.RemoveComponent(component);
-                changedEntities.Add((entity, component, index));
+                if (entity.GetComponent(componentType) is { } component)
+                {
+                    var index = entity.Components.IndexOf(component);
+                    entity.RemoveComponent(component);
+                    changedEntities.Add((entity, component, index));
+                }
             }
         }
-
-        vm.ParentScene.EnableAndUpdate(enableList);
+        finally
+        {
+            vm.ParentScene.EnableAndUpdate(enableList);
+        }
 
         if (changedEntities.Count > 0)
         {
@@ -305,7 +321,7 @@ partial class GameEntityView : UserControl
 
     private static void SetComponentIndices(List<(GameEntity Entity, Component Component, int Index)> components)
     {
-        components.ForEach(c => c.Entity.MoveComponent(c.Component, c.Index));
+        components.ForEach(static c => c.Entity.MoveComponent(c.Component, c.Index));
         MSEntity.Refresh();
     }
 

@@ -531,6 +531,19 @@ class GeometryEditor : ViewModelBase, IAssetEditor
         GeometryChanged?.Invoke(this, componentId);
     }
 
+    public bool ReleaseGeometryComponentForReload(Guid guid)
+    {
+        if (_assetGuid != guid || !_entity.IsActive) return false;
+
+        GeometryChanged?.Invoke(this, ID.INVALID_ID);
+        if (_entity.GetComponent<Components.Geometry>() is Components.Geometry geometry)
+        {
+            _entity.RemoveComponent(geometry);
+        }
+
+        return true;
+    }
+
     public bool CheckAssetGuid(Guid guid) => _assetGuid == guid;
 
     public void SetAsset(Asset asset)

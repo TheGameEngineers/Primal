@@ -68,27 +68,47 @@ class UndoRedo
 
     public void Undo()
     {
-        if (_undoList.Any())
+        if (_undoList.Count != 0)
         {
             var cmd = _undoList.Last();
             _undoList.RemoveAt(_undoList.Count - 1);
             _enableAdd = false;
-            cmd.Undo();
-            _enableAdd = true;
-            _redoList.Insert(0, cmd);
+            try
+            {
+                cmd.Undo();
+                _enableAdd = true;
+                _redoList.Insert(0, cmd);
+            }
+            catch
+            {
+                Logger.Log(MessageType.Error, $"UndoRedo: Undo failed for command '{cmd.Name}'");
+                _enableAdd = true;
+                // NOTE: bad undo command should not be added to redo list, because it's
+                // likely to fail again and again, so we just discard it.
+            }
         }
     }
 
     public void Redo()
     {
-        if (_redoList.Any())
+        if (_redoList.Count != 0)
         {
             var cmd = _redoList.First();
             _redoList.RemoveAt(0);
             _enableAdd = false;
-            cmd.Redo();
-            _enableAdd = true;
-            _undoList.Add(cmd);
+            try
+            {
+                cmd.Redo();
+                _enableAdd = true;
+                _undoList.Add(cmd);
+            }
+            catch
+            {
+                Logger.Log(MessageType.Error, $"UndoRedo: Redo failed for command '{cmd.Name}'");
+                _enableAdd = true;
+                // NOTE: bad redo command should not be added to undo list, because it's
+                // likely to fail again and again, so we just discard it.
+            }
         }
     }
 

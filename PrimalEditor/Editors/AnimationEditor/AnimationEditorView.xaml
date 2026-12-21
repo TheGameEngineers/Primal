@@ -8,18 +8,30 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:PrimalEditor.Editors"
+             xmlns:ctrls="clr-namespace:PrimalEditor.Utilities.Controls"
              mc:Ignorable="d" d:DataContext="{d:DesignInstance local:AnimationEditor}"
              d:DesignHeight="1080" d:DesignWidth="1920">
     <UserControl.Resources>
         <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource LightTextBlockStyle}"/>
+
+        <Style x:Key="panelBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Background" Value="{StaticResource Editor.Window.GrayBrush4}"/>
+            <Setter Property="Margin" Value="10,5"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Opacity="0.6" BlurRadius="15" ShadowDepth="2"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
     <UserControl.DataContext>
         <local:AnimationEditor/>
     </UserControl.DataContext>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="9*" MinHeight="200"/>
             <RowDefinition Height="4*" MinHeight="200"/>
+            <RowDefinition Height="9*" MinHeight="200"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*" MinWidth="300"/>
@@ -35,62 +47,77 @@
         <local:NativeGeometryView DataContext="{Binding SkeletonEditor.GeometryEditor}" Grid.Row="0" Grid.Column="1" Margin="0,0,0,5"/>
 
         <Grid Grid.Row="1" Grid.Column="0" Background="{StaticResource Editor.Window.GrayBrush3}" Margin="0,0,5,0">
-            <TextBlock Text="Channels" FontSize="16" VerticalAlignment="Top" Margin="5"/>
-            <StackPanel Margin="5,45,5,5">
-                <StackPanel.Resources>
-                    <Style TargetType="{x:Type ToggleButton}" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                        <EventSetter Event="Click" Handler="OnChannels_ToggleButton_Click"/>
-                    </Style>
-                </StackPanel.Resources>
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,3">
-                    <TextBlock Text="Position" Width="100"/>
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton x:Name="PosX" IsChecked="True">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.RedBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton Margin="5,0" x:Name="PosY">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.GreenBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="PosZ">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.BlueBrush}"/>
-                        </ToggleButton>
-                    </StackPanel>
-                </StackPanel>
+            <StackPanel Margin="0,5,0,0">
+                <Border Style="{StaticResource panelBorderStyle}">
+                    <StackPanel Margin="10,20,10,10">
+                        <StackPanel.Resources>
+                            <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                <EventSetter Event="Click" Handler="OnChannels_ToggleButton_Click"/>
+                            </Style>
+                        </StackPanel.Resources>
+                        <TextBlock Text="Display Channels" FontSize="16" Margin="-10,-15,0,15" HorizontalAlignment="Center"/>
+                        <CheckBox Content="Show raw data" IsChecked="{Binding ShowAnimationData}" 
+                                  Click="OnAnimationData_CheckBox_Click" HorizontalAlignment="Left"/>
+                        <CheckBox Content="Show reduced data" IsChecked="{Binding ShowReducedData}" Margin="0,10,0,0"
+                                  Click="OnAnimationData_CheckBox_Click" HorizontalAlignment="Left"/>
+                        <UniformGrid Rows="4" Columns="4" HorizontalAlignment="Left">
+                            <TextBlock Text="" Margin="0,0,0,15"/>
+                            <TextBlock Text="X" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+                            <TextBlock Text="Y" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+                            <TextBlock Text="Z" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
 
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,3">
-                    <TextBlock Text="Rotation" Width="100"/>
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton x:Name="RotX">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.RedBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="RotY" Margin="5,0">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.GreenBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="RotZ">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.BlueBrush}"/>
-                        </ToggleButton>
-                    </StackPanel>
-                </StackPanel>
+                            <TextBlock Text="Position"/>
+                            <CheckBox x:Name="PosX" BorderBrush="{StaticResource Editor.RedBrush}" IsChecked="True"/>
+                            <CheckBox x:Name="PosY" BorderBrush="{StaticResource Editor.GreenBrush}"/>
+                            <CheckBox x:Name="PosZ" BorderBrush="{StaticResource Editor.BlueBrush}"/>
 
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,3">
-                    <TextBlock Text="Scale" Width="100"/>
-                    <StackPanel Orientation="Horizontal">
-                        <ToggleButton x:Name="ScaleX">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.RedBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="ScaleY" Margin="5,0">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.GreenBrush}"/>
-                        </ToggleButton>
-                        <ToggleButton x:Name="ScaleZ">
-                            <Rectangle Width="16" Height="16" Fill="{StaticResource Editor.BlueBrush}"/>
-                        </ToggleButton>
+                            <TextBlock Text="Rotation" />
+                            <CheckBox x:Name="RotX" BorderBrush="{StaticResource Editor.RedBrush}"/>
+                            <CheckBox x:Name="RotY" BorderBrush="{StaticResource Editor.GreenBrush}"/>
+                            <CheckBox x:Name="RotZ" BorderBrush="{StaticResource Editor.BlueBrush}"/>
+
+                            <TextBlock Text="Scale" />
+                            <CheckBox x:Name="ScaleX" BorderBrush="{StaticResource Editor.RedBrush}"/>
+                            <CheckBox x:Name="ScaleY" BorderBrush="{StaticResource Editor.GreenBrush}"/>
+                            <CheckBox x:Name="ScaleZ" BorderBrush="{StaticResource Editor.BlueBrush}"/>
+                        </UniformGrid>
                     </StackPanel>
-                </StackPanel>
+                </Border>
+                <Border Style="{StaticResource panelBorderStyle}">
+                    <StackPanel Margin="10">
+                        <StackPanel.Style>
+                            <Style TargetType="{x:Type StackPanel}">
+                                <Setter Property="IsEnabled" Value="False"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="{x:Static local:AssetEditorState.Done}">
+                                        <Setter Property="IsEnabled" Value="True"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Sample Reduction" FontSize="16" Margin="-10,-5,0,15" HorizontalAlignment="Center"/>
+                        <UniformGrid Rows="2" Columns="2" HorizontalAlignment="Left">
+                            <TextBlock Text="Reduction ratio"/>
+                            <TextBlock Text="{Binding Animation.ReductionRatio}" Foreground="Moccasin" d:Text="0.025"
+                                       Opacity="0.7" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Error tolerance (mm)" Margin="0,0,10,0"/>
+                            <ctrls:ScalarBox Value="{Binding Animation.ImportSettings.MaxPositionError}" Margin="0,5"/>
+                        </UniformGrid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,25,0,0">
+                            <Button Content="Reduce" Margin="0,0,25,0" Width="96" Command="{Binding ReduceCommand}"/>
+                            <Button Content="Save" Width="96" Command="{Binding SaveCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
-        
+
         <Border Background="{StaticResource Editor.Window.GrayBrush2}" Grid.Row="1" Grid.Column="1">
-            <local:AnimationCurveView SeriesSource="{Binding Series}" Margin="0,10,5,5"/>
+            <Grid Margin="0,10,5,5">
+                <local:AnimationCurveView SeriesSource="{Binding Series}"/>
+                <local:EditorStateLabel/>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

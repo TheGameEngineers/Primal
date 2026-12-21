@@ -513,7 +513,7 @@ static class VisualStudio
     {
         try
         {
-            await RunOnStaAsync(() =>
+            await RunOnStaAsync(static () =>
             {
                 if (IsVsInstanceAlive())
                     _vsInstance.ExecuteCommand("Build.Cancel");
@@ -584,7 +584,7 @@ static class VisualStudio
 
         try
         {
-            await RunOnStaAsync(() =>
+            await RunOnStaAsync(static () =>
             {
                 if (!IsVsInstanceAlive()) return;
                 if (!IsDebugging_Internal()) return;

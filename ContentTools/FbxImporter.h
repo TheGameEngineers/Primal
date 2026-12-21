@@ -43,7 +43,7 @@ private:
     void get_mesh(FbxNodeAttribute* attribute, utl::vector<mesh>& meshes, u32 lod_id, f32 lod_threshold);
     void get_lod_group(FbxNodeAttribute* attribute);
     bool get_mesh_data(FbxMesh* fbx_mesh, mesh& m);
-    void get_skinning_data(FbxMesh* fbx_mesh, mesh& m);
+    void get_skinning_data(FbxMesh* fbx_mesh, mesh& m, bool get_animations);
     void get_animation_data(const utl::vector<FbxNode*>& joint_nodes, mesh& m);
     // Skeletons (and their animation clips) that no skinned mesh already took.
     void get_skeletons();

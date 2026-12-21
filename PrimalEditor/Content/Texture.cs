@@ -345,7 +345,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
     public void FromBinary(BinaryReader reader)
     {
         Sources.Clear();
-        reader.ReadString().Split(";").Where(x => !string.IsNullOrEmpty(x)).ToList().ForEach(Sources.Add);
+        reader.ReadString().Split(";").Where(static x => !string.IsNullOrEmpty(x)).ToList().ForEach(Sources.Add);
         Dimension = (TextureDimension)reader.ReadInt32();
         MipLevels = reader.ReadInt32();
         AlphaThreshold = reader.ReadSingle();

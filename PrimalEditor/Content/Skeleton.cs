@@ -68,12 +68,8 @@ class Skeleton : Asset
         {
             Guid = TryGetAssetInfo(skeletonFileName) is { } info && info.Type == Type ? info.Guid : Guid.NewGuid();
             Hash = ContentHelper.ComputeHash(_rawData);
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = new Uri("pack://application:,,,/Resources/Content/Skeleton.png");
-            bmp.DecodePixelWidth = ContentInfo.IconWidth;
-            bmp.EndInit();
-            Icon = BitmapHelper.CreateThumbnail(bmp, ContentInfo.IconWidth, ContentInfo.IconWidth);
+            var uri = new Uri("pack://application:,,,/Resources/Content/Skeleton.png");
+            Icon = BitmapHelper.CreateThumbnail(uri, ContentInfo.IconWidth, ContentInfo.IconWidth);
 
             using (var writer = new BinaryWriter(File.Open(skeletonFileName, FileMode.Create, FileAccess.Write)))
             {

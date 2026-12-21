@@ -192,7 +192,7 @@ fbx_context::get_mesh(FbxNodeAttribute* attribute, utl::vector<mesh>& meshes, u3
 
     if (get_mesh_data(fbx_mesh, m))
     {
-        get_skinning_data(fbx_mesh, m);
+        get_skinning_data(fbx_mesh, m, meshes.empty());
         meshes.emplace_back(m);
         _progression->callback(_progression->value(), _progression->max_value() + 1);
     }

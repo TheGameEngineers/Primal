@@ -9,6 +9,7 @@ using System.IO;
 using System.Numerics;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace PrimalEditor.Editors;
@@ -38,6 +39,13 @@ class AnimationEditor : ViewModelBase, IAssetEditor
     private static readonly Color _editorBlue = (Color)Application.Current.Resources["Editor.BlueColor"];
 
     private Guid _assetGuid = Guid.Empty;
+    private bool _canSaveChanges;
+    private int _lastShownJointIndex = -1;
+    private AnimationChannels _lastShownChannels;
+
+    public ICommand ReduceCommand { get; init; }
+    public ICommand SaveCommand { get; init; }
+
 
     public AssetEditorState State
     {
@@ -67,59 +75,138 @@ class AnimationEditor : ViewModelBase, IAssetEditor
         }
     }
 
+    public bool ShowAnimationData
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+                if (!field) ShowReducedData = true;
+            }
+        }
+    } = true;
+
+    public bool ShowReducedData
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+                if (!field) ShowAnimationData = true;
+            }
+        }
+    }
+
     public SkeletonEditor SkeletonEditor { get; } = new();
-
-    public Skeleton Skeleton => SkeletonEditor?.Skeleton;
-
-    public readonly ObservableCollection<ChartSeries> _series = [];
-
+    public Skeleton Skeleton => SkeletonEditor.Skeleton;
+    private readonly ObservableCollection<ChartSeries> _series = [];
     public ReadOnlyObservableCollection<ChartSeries> Series { get; }
 
     public void ShowChannelsForJoint(int jointIndex, AnimationChannels channels)
     {
-        Debug.Assert(jointIndex >= 0 &&
+        _series.Clear();
+
+        if (Animation is null || Skeleton is null)
+        {
+            return;
+        }
+
+        var isValidJoint = jointIndex >= 0 &&
             jointIndex < Animation.TranslationsPerJoint.Length &&
             jointIndex < Animation.RotationsPerJoint.Length &&
             jointIndex < Animation.ScalesPerJoint.Length &&
-            jointIndex < Skeleton.JointHierarchy.Count);
-        if (jointIndex < 0 ||
-            jointIndex >= Animation.TranslationsPerJoint.Length ||
-            jointIndex >= Animation.RotationsPerJoint.Length ||
-            jointIndex >= Animation.ScalesPerJoint.Length ||
-            jointIndex >= Skeleton.JointHierarchy.Count) return;
+            jointIndex < Skeleton.JointHierarchy.Count;
+        Debug.Assert(isValidJoint);
+        if (!isValidJoint)
+        {
+            return;
+        }
 
-        _series.Clear();
+        _lastShownJointIndex = jointIndex;
+        _lastShownChannels = channels;
 
         MakeSeries(Animation.TranslationsPerJoint[jointIndex], channels, AnimationChannels.PositionMask);
-        MakeSeries(EulerFromQuaternion(Animation.RotationsPerJoint[jointIndex]), channels, AnimationChannels.RotationMask);
+        MakeSeries(Animation.ReducedTranslations, jointIndex, channels, AnimationChannels.PositionMask);
+
+        var hasRotations = (channels & AnimationChannels.RotationMask) != 0;
+        if (hasRotations)
+        {
+            var rotations = Animation.RotationsPerJoint[jointIndex];
+            MakeSeries(EulerFromQuaternion(rotations), channels, AnimationChannels.RotationMask);
+            MakeSeries(EulerFromQuaternion(Animation.ReducedRotations[jointIndex]), channels, AnimationChannels.RotationMask, Animation.ReducedRotationFrames[jointIndex]);
+        }
         MakeSeries(Animation.ScalesPerJoint[jointIndex], channels, AnimationChannels.ScaleMask);
+        MakeSeries(Animation.ReducedScales, jointIndex, channels, AnimationChannels.ScaleMask);
     }
 
-    private void MakeSeries(Vector3[] values, AnimationChannels channels, AnimationChannels groupMask)
+    private void MakeSeries(Vector2[][] pointsPerJoint, int jointIndex, AnimationChannels channels, AnimationChannels groupMask)
     {
-        var (groupName, xChannel, yChannel, zChannel) = groupMask switch
+        if (!ShowReducedData)
         {
-            AnimationChannels.PositionMask =>
-                ("Position", AnimationChannels.PositionX, AnimationChannels.PositionY, AnimationChannels.PositionZ),
-            AnimationChannels.RotationMask =>
-                ("Rotation", AnimationChannels.RotationX, AnimationChannels.RotationY, AnimationChannels.RotationZ),
-            _ => ("Scale", AnimationChannels.ScaleX, AnimationChannels.ScaleY, AnimationChannels.ScaleZ)
-        };
+            return;
+        }
+
+        var (groupName, xChannel, yChannel, zChannel) = GetChannelGroup(groupMask);
+
+        void AddAxisSeries(string name, Color color, AnimationChannels channel, int channelNumber)
+        {
+            if ((channels & channel) == 0)
+            {
+                return;
+            }
+
+            var chartSeries = CreateChartSeries(name, color, isReduced: true);
+
+            Debug.Assert(pointsPerJoint.Length > jointIndex * 3 + channelNumber);
+            var points = pointsPerJoint[jointIndex * 3 + channelNumber];
+
+            foreach (var point in points)
+            {
+                chartSeries.Points.Add(new(point.Y, point.X));
+            }
+
+            _series.Add(chartSeries);
+        }
+
+        AddAxisSeries($"{groupName} X", _editorRed, xChannel, 0);
+        AddAxisSeries($"{groupName} Y", _editorGreen, yChannel, 1);
+        AddAxisSeries($"{groupName} Z", _editorBlue, zChannel, 2);
+    }
+
+    private void MakeSeries(Vector3[] values, AnimationChannels channels, AnimationChannels groupMask, int[] frameIndices = null)
+    {
+        var isReduced = frameIndices is not null;
+        if (isReduced ? !ShowReducedData : !ShowAnimationData)
+        {
+            return;
+        }
+
+        if (isReduced && frameIndices.Length != values.Length)
+        {
+            throw new ArgumentException("Frame indices must match the number of values.", nameof(frameIndices));
+        }
+
+        var (groupName, xChannel, yChannel, zChannel) = GetChannelGroup(groupMask);
 
         void AddAxisSeries(string name, Color color, AnimationChannels channel, Func<Vector3, float> component)
         {
-            if ((channels & channel) == 0) return;
-
-            var chartSeries = new ChartSeries
+            if ((channels & channel) == 0)
             {
-                Name = name,
-                Stroke = new SolidColorBrush(color),
-                StrokeThickness = 1.0
-            };
+                return;
+            }
+
+            var chartSeries = CreateChartSeries(name, color, isReduced);
 
             for (int frame = 0; frame < values.Length; ++frame)
             {
-                chartSeries.Points.Add(new(frame, component(values[frame])));
+                var frameIndex = frameIndices is null ? frame : frameIndices[frame];
+                chartSeries.Points.Add(new(frameIndex, component(values[frame])));
             }
 
             _series.Add(chartSeries);
@@ -128,6 +215,37 @@ class AnimationEditor : ViewModelBase, IAssetEditor
         AddAxisSeries($"{groupName} X", _editorRed, xChannel, static value => value.X);
         AddAxisSeries($"{groupName} Y", _editorGreen, yChannel, static value => value.Y);
         AddAxisSeries($"{groupName} Z", _editorBlue, zChannel, static value => value.Z);
+    }
+
+    private static (string Name, AnimationChannels X, AnimationChannels Y, AnimationChannels Z) GetChannelGroup(AnimationChannels groupMask)
+    {
+        return groupMask switch
+        {
+            AnimationChannels.PositionMask =>
+                ("Position", AnimationChannels.PositionX, AnimationChannels.PositionY, AnimationChannels.PositionZ),
+            AnimationChannels.RotationMask =>
+                ("Rotation", AnimationChannels.RotationX, AnimationChannels.RotationY, AnimationChannels.RotationZ),
+            _ => ("Scale", AnimationChannels.ScaleX, AnimationChannels.ScaleY, AnimationChannels.ScaleZ)
+        };
+    }
+
+    private ChartSeries CreateChartSeries(string name, Color color, bool isReduced)
+    {
+        var chartSeries = new ChartSeries
+        {
+            Name = name,
+            Stroke = isReduced && ShowAnimationData ? Brushes.Orange : new SolidColorBrush(color),
+            StrokeThickness = 1.0,
+        };
+
+        if (isReduced)
+        {
+            chartSeries.MarkerSize = 5;
+            chartSeries.MarkerBrush = Brushes.Yellow;
+            chartSeries.MarkerShape = PenLineCap.Round;
+        }
+
+        return chartSeries;
     }
 
     private static Vector3[] EulerFromQuaternion(Vector4[] rotations)
@@ -165,8 +283,7 @@ class AnimationEditor : ViewModelBase, IAssetEditor
 
             await Task.Run(() => animation.Load(info.FullPath));
             Animation = animation;
-            var skeletonInfo = AssetRegistry.GetAssetInfo(animation.SkeletonGuid);
-            await SkeletonEditor.SetAsset(skeletonInfo);            
+            await SkeletonEditor.SetAsset(animation.Skeleton);
             ShowChannelsForJoint(0, AnimationChannels.PositionX);
         }
         catch (Exception ex)
@@ -174,11 +291,50 @@ class AnimationEditor : ViewModelBase, IAssetEditor
             Debug.WriteLine(ex.Message);
             Logger.Log(MessageType.Error, $"Failed to set animation for use in animation editor. File: {info.FullPath}\n{ex.Message}");
         }
-        finally { State = AssetEditorState.Done; }
+        finally
+        {
+            State = AssetEditorState.Done;
+        }
+    }
+
+    private async Task OnReduceCommand(object _)
+    {
+        if (Animation == null || Skeleton == null) return;
+
+        State = AssetEditorState.Processing;
+        try
+        {
+            await Task.Run(() => Animation.Reduce(Skeleton));
+            ShowChannelsForJoint(_lastShownJointIndex, _lastShownChannels);
+            _canSaveChanges = true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex.Message);
+            Logger.Log(MessageType.Error, $"Failed to reduce animation. File: {Animation.FullPath}\n{ex.Message}");
+        }
+        finally
+        {
+            State = AssetEditorState.Done;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private async Task OnSaveCommand(object _)
+    {
+        if (!_canSaveChanges || Animation == null) return;
+
+        State = AssetEditorState.Saving;
+        await Task.Run(Animation.SaveAsset);
+        _canSaveChanges = false;
+        State = AssetEditorState.Done;
     }
 
     public AnimationEditor()
     {
         Series = new(_series);
+        ReduceCommand = new RelayCommand<object>(async x => await OnReduceCommand(x), (x) => Animation != null && Skeleton != null);
+        SaveCommand = new RelayCommand<object>(async x => await OnSaveCommand(x), (x) => _canSaveChanges && Animation != null);
     }
+
 }

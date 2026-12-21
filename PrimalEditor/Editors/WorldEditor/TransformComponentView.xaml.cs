@@ -190,7 +190,7 @@ partial class TransformComponentView : UserControl
     private void OnLocalRotation_VectorBox_ValueChanged(object sender, RoutedPropertyChangedEventArgs<Vector4> e)
     {
         var vm = DataContext as MSTransform;
-        var ids = MSEntity.CurrentSelection.SelectedEntities.Select(x => x.EntityId).ToArray();
+        var ids = MSEntity.CurrentSelection.SelectedEntities.Select(static x => x.EntityId).ToArray();
         var rotations = EngineAPI.EntityAPI.GetRotation(ids);
         for (var i = 0; i < rotations.Length; ++i)
         {
@@ -204,7 +204,7 @@ partial class TransformComponentView : UserControl
     private void OnLocalPosition_VectorBox_ValueChanged(object sender, RoutedPropertyChangedEventArgs<Vector4> e)
     {
         var vm = DataContext as MSTransform;
-        var ids = MSEntity.CurrentSelection.SelectedEntities.Select(x => x.EntityId).ToArray();
+        var ids = MSEntity.CurrentSelection.SelectedEntities.Select(static x => x.EntityId).ToArray();
         var positions = EngineAPI.EntityAPI.GetPosition(ids);
         for (var i = 0; i < positions.Length; ++i)
         {

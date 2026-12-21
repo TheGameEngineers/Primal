@@ -405,7 +405,7 @@ vertex_for_edge(index_lookup& lookup, utl::vector<math::v3>& vertices, u32 first
         XMVECTOR e0{ XMLoadFloat3(&vertices[first]) };
         XMVECTOR e1{ XMLoadFloat3(&vertices[second]) };
         math::v3 v;
-        XMStoreFloat3(&v, (e0 + e1) * 0.5f);
+        XMStoreFloat3(&v, XMVector3Normalize((e0 + e1) * 0.5f));
         vertices.emplace_back(v);
     }
 
@@ -437,6 +437,7 @@ subdivide(lod_group& lod, u32 index)
     m.uv_sets[0].resize(prev.uv_sets[0].size() * 4);
 
     index_lookup lookup{};
+    lookup.reserve(prev.raw_indices.size() / 2);
     u32 num_indices{ 0 };
     u32 num_uvs{ 0 };
 
@@ -496,6 +497,9 @@ create_ico_sphere(const primitive_init_info& info)
 
     m.positions.resize(_countof(ico_sphere_vertices));
     memcpy(m.positions.data(), &ico_sphere_vertices[0], sizeof(ico_sphere_vertices));
+    for (auto& v : m.positions)
+        XMStoreFloat3(&v, XMVector3Normalize(XMLoadFloat3(&v)));
+
     m.raw_indices.resize(_countof(ico_sphere_indices));
     memcpy(m.raw_indices.data(), &ico_sphere_indices[0], sizeof(ico_sphere_indices));
     m.uv_sets.resize(1);
@@ -515,9 +519,7 @@ create_ico_sphere(const primitive_init_info& info)
 
     for (auto& mesh : lod.meshes)
         for (auto& v : mesh.positions)
-        {
-            XMStoreFloat3(&v, XMVector3Normalize(XMLoadFloat3(&v)) * s);
-        }
+            XMStoreFloat3(&v, XMLoadFloat3(&v) * s);
 
     std::reverse(lod.meshes.begin(), lod.meshes.end());
     const u32 num_meshes{ info.lods ? std::min(info.lods, (u32)lod.meshes.size()) : (u32)lod.meshes.size() };

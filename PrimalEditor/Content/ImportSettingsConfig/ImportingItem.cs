@@ -188,7 +188,7 @@ static class ImportingItemCollection
         _importingItems = [];
         ImportingItems = new(_importingItems);
         FilteredItems = new() { Source = ImportingItems };
-        FilteredItems.Filter += (s, e) =>
+        FilteredItems.Filter += static (s, e) =>
         {
             var type = (e.Item as ImportingItem).Asset.Type;
             e.Accepted = type == _itemFilter;

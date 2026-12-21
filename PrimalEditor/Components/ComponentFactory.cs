@@ -17,9 +17,9 @@ static class ComponentFactory
 {
     private static readonly Func<GameEntity, object, Component>[] _functions =
         [
-            (entity, data) => new Transform(entity),
-            (entity, data) => new Script(entity){ Name = (string)data},
-            (entity, data) => new Geometry(entity, (AssetInfo)data),
+            static (entity, data) => new Transform(entity),
+            static (entity, data) => new Script(entity){ Name = (string)data},
+            static (entity, data) => new Geometry(entity, (AssetInfo)data),
         ];
 
     public static Func<GameEntity, object, Component> GetCreationFunction(ComponentType componentType)

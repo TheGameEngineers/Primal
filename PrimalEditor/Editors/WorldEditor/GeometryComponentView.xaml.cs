@@ -25,18 +25,28 @@ partial class GeometryComponentView : UserControl
         InitializeComponent();
     }
 
-    private static void ResetGeometry(List<(Components.Geometry Geometry, Guid Guid, List<AppliedMaterial> Materials)> selection)
+    private static Components.Geometry GetGeometry(GameEntity entity) =>
+        entity.GetComponent<Components.Geometry>() ?? throw new InvalidOperationException($"Entity {entity.Name} has no geometry component.");
+
+    private static void RestoreGeometry(List<(GameEntity Entity, Guid Guid, List<AppliedMaterial> Materials)> selection)
     {
-        var entities = selection.Select(static x => x.Geometry.Owner).ToList();
+        var entities = selection.Select(static x => x.Entity).ToList();
         var scene = entities[0].ParentScene;
         var enableList = scene.DisableAndUpdate(entities);
-        selection.ForEach(static x =>
+        try
         {
-            x.Geometry.SetGeometry(x.Guid);
-            x.Geometry.SetMaterials(x.Materials);
-        });
-        scene.EnableAndUpdate(enableList);
-        MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>().Refresh();
+            selection.ForEach(static x =>
+            {
+                var geometry = GetGeometry(x.Entity);
+                geometry.SetGeometry(x.Guid);
+                geometry.SetMaterials(x.Materials);
+            });
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+            MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>().Refresh();
+        }
     }
 
     private async void OnGeometry_Border_Drop(object sender, DragEventArgs e)
@@ -50,16 +60,27 @@ partial class GeometryComponentView : UserControl
             {
                 if (Asset.TryGetAssetInfo(file) is { } assetInfo && vm.GeometryGuid != assetInfo.Guid)
                 {
-                    var selection = vm.SelectedComponents.Where(geometry => geometry.GeometryGuid != assetInfo.Guid).ToList();
-                    var undoSelection = selection.Select(geometry => (geometry, geometry.GeometryGuid, geometry.MaterialsList)).ToList();
+                    var selection = vm.SelectedComponents
+                        .Where(geometry => geometry.GeometryGuid != assetInfo.Guid)
+                        .Select(static geometry => geometry.Owner)
+                        .ToList();
+                    var undoSelection = selection.Select(entity =>
+                    {
+                        var geometry = GetGeometry(entity);
+                        return (entity, geometry.GeometryGuid, geometry.MaterialsList);
+                    }).ToList();
 
                     await Task.Run(() => vm.SetGeometry(assetInfo.Guid));
 
-                    var redoSelection = selection.Select(geometry => (geometry, assetInfo.Guid, geometry.MaterialsList)).ToList();
+                    var redoSelection = selection.Select(entity =>
+                    {
+                        var geometry = GetGeometry(entity);
+                        return (entity, assetInfo.Guid, geometry.MaterialsList);
+                    }).ToList();
 
                     Project.UndoRedo.Add(new UndoRedoAction(
-                        () => ResetGeometry(undoSelection),
-                        () => ResetGeometry(redoSelection),
+                        () => RestoreGeometry(undoSelection),
+                        () => RestoreGeometry(redoSelection),
                         $"Set geometry {assetInfo.FileName}"));
                 }
             }

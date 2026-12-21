@@ -234,34 +234,34 @@ static class VisualExtensions
 {
     public static T FindVisualParent<T>(this DependencyObject depObject) where T : DependencyObject
     {
-            if (depObject is not Visual) return null;
+        if (depObject is not Visual) return null;
 
-            var parent = VisualTreeHelper.GetParent(depObject);
-            while (parent != null)
+        var parent = VisualTreeHelper.GetParent(depObject);
+        while (parent != null)
+        {
+            if (parent is T type)
             {
-                if (parent is T type)
-                {
-                    return type;
-                }
-                parent = VisualTreeHelper.GetParent(parent);
+                return type;
             }
-            return null;
+            parent = VisualTreeHelper.GetParent(parent);
         }
+        return null;
+    }
 
     public static T FindVisualChild<T>(this DependencyObject depObj) where T : DependencyObject
+    {
+        if (depObj is not Visual) return null;
+
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(depObj); i++)
         {
-            if (depObj is not Visual) return null;
+            var child = VisualTreeHelper.GetChild(depObj, i);
 
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(depObj); i++)
-            {
-                var child = VisualTreeHelper.GetChild(depObj, i);
-
-                var result = (child as T) ?? FindVisualChild<T>(child);
-                if (result != null) return result;
-            }
-            return null;
+            var result = (child as T) ?? FindVisualChild<T>(child);
+            if (result != null) return result;
         }
+        return null;
     }
+}
 
 static class ContentHelper
 {
@@ -351,7 +351,6 @@ static class ContentHelper
         try
         {
             ImportingItemCollection.Init();
-            ContentWatcher.EnableFileWatcher(false);
             var tasks = proxies.Select(proxy =>
                 Task.Run(() => assets.Add(Import(proxy.FileInfo.FullName, proxy.ImportSettings, proxy.DestinationFolder))));
 
@@ -361,11 +360,7 @@ static class ContentHelper
         {
             Debug.WriteLine($"Failed to import files.");
             Debug.WriteLine(ex.Message);
-        }
-        finally
-        {
-            ContentWatcher.EnableFileWatcher(true);
-        }
+        }        
 
         return assets;
     }
@@ -414,7 +409,7 @@ static class ContentHelper
 
             if (importSucceeded)
             {
-                asset.Save(asset.FullPath);
+                asset.SaveAsset();
             }
 
             return;
@@ -532,6 +527,16 @@ static class BitmapHelper
         }
 
         return -1;
+    }
+
+    public static byte[] CreateThumbnail(Uri imageUri, int maxWidth, int maxHeight)
+    {
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.UriSource = imageUri;
+        bmp.DecodePixelWidth = maxWidth;
+        bmp.EndInit();
+        return CreateThumbnail(bmp, maxWidth, maxHeight);
     }
 
     public static byte[] CreateThumbnail(BitmapSource image, int maxWidth, int maxHeight)
