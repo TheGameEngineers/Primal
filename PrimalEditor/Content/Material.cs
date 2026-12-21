@@ -80,7 +80,8 @@ class AppliedMaterialInput : MaterialInput
         {
             Unload();
             Asset = assetInfo;
-            Load();
+            // UploadToEngine acquires the texture reference when this material is applied.
+            // Therefore, there's no need to call Load().
         }
     }
 
@@ -326,6 +327,8 @@ class AppliedMaterial : Asset
     {
         lock (_lock)
         {
+            var hasPreviousUpload = _uploadedAsset != null;
+
             // NOTE: this only uploads inputs if they haven't been uploaded before.
             _inputs.ToList().ForEach(static x => x.Load());
 
@@ -335,6 +338,10 @@ class AppliedMaterial : Asset
             if (_packedData == null)
             {
                 UnloadShaders();
+                if (!hasPreviousUpload)
+                {
+                    _inputs.ToList().ForEach(static x => x.Unload());
+                }
                 return false;
             }
 
@@ -397,6 +404,13 @@ class AppliedMaterial : Asset
     {
         lock (_lock)
         {
+            if (_uploadedAsset == null)
+            {
+                _inputs.ToList().ForEach(static x => x.Unload());
+                _previousPackedData = [];
+                return;
+            }
+
             Debug.Assert(_uploadedAsset != null && _packedMaterialIds.ContainsKey(_uploadedAsset.ContentId));
             Debug.Assert(UploadedAsset.GetContentId(_uploadedAsset.AssetInfo.Guid) == _uploadedAsset.ContentId);
 
@@ -708,12 +722,8 @@ class Material : Asset
                 Guid = info.Guid;
             }
 
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = new Uri("pack://application:,,,/Resources/TextureEditor/Checker64.png");
-            bmp.DecodePixelWidth = ContentInfo.IconWidth;
-            bmp.EndInit();
-            Icon = BitmapHelper.CreateThumbnail(bmp, ContentInfo.IconWidth, ContentInfo.IconWidth);
+            var uri = new Uri("pack://application:,,,/Resources/TextureEditor/Checker64.png");
+            Icon = BitmapHelper.CreateThumbnail(uri, ContentInfo.IconWidth, ContentInfo.IconWidth);
 
             using var writer = new BinaryWriter(File.Open(file, FileMode.Create, FileAccess.Write));
 

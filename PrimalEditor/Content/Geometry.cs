@@ -434,11 +434,10 @@ class Geometry : Asset
 
     private void ReadJointData(BinaryReader reader, MeshLOD lod)
     {
-        Debug.Assert(_skeletons.Count == 0);
         var jointInfoBufferSize = reader.ReadInt32();
         if (jointInfoBufferSize > 0)
         {
-            Debug.Assert(!_skeletons.ContainsKey(lod));
+            Debug.Assert(_skeletons.Count == 0);
             var jointInfo = reader.ReadBytes(jointInfoBufferSize);
             _skeletons[lod] = jointInfo;
         }
@@ -449,6 +448,7 @@ class Geometry : Asset
         var animationsBufferSize = reader.ReadInt32();
         if (animationsBufferSize > 0)
         {
+            Debug.Assert(_animationClips.Count == 0);
             var bufferEnd = reader.BaseStream.Position + animationsBufferSize;
             while (reader.BaseStream.Position < bufferEnd)
             {
@@ -668,15 +668,15 @@ class Geometry : Asset
                     {
                         hasMeshData = lod.Meshes.Any(static m => m.VertexCount > 0);
                         var files = TrySaveJointData(lod, meshFileName, Guid);
-                        var skeletonGuid = TryGetAssetInfo(files?.FirstOrDefault() ?? string.Empty)?.Guid ?? Guid.Empty;
-                        if (skeletonGuid != Guid.Empty)
+                        var skeleton = TryGetAssetInfo(files?.FirstOrDefault() ?? string.Empty);
+                        if (skeleton != null && skeleton.Guid != Guid.Empty)
                         {
                             AssetFlags |= (long)GeometryAssetFlags.Skeletal;
                         }
                         Debug.Assert(files.Count() < 2); // 0 or 1 skeleton per LOD
                         savedFiles.AddRange(files);
-                        savedFiles.AddRange(TrySaveAnimationData(meshFileName, skeletonGuid));
-                        LODToBinary(lod, skeletonGuid, writer, out var hash);
+                        savedFiles.AddRange(TrySaveAnimationData(meshFileName, skeleton));
+                        LODToBinary(lod, skeleton?.Guid ?? Guid.Empty, writer, out var hash);
                         hashes.AddRange(hash);
                     }
 
@@ -736,7 +736,7 @@ class Geometry : Asset
         return [];
     }
 
-    private List<string> TrySaveAnimationData(string meshFileName, Guid skeletonGuid)
+    private List<string> TrySaveAnimationData(string meshFileName, AssetInfo skeleton)
     {
         var savedFiles = new List<string>();
         var path = Path.GetDirectoryName(meshFileName) + Path.DirectorySeparatorChar;
@@ -746,14 +746,14 @@ class Geometry : Asset
         {
             try
             {
-                var animation = new Animation(rawData, skeletonGuid);
+                var animation = new Animation(rawData, skeleton);
                 var animationFileName = ContentHelper.SanitizeFileName($"{path}{fileName}_{animation.ClipName.Replace(' ', '_')}") + AssetFileExtension;
                 savedFiles.AddRange(animation.Save(animationFileName));
             }
             catch (Exception ex)
             {
                 Debug.WriteLine(ex.Message);
-                Logger.Log(MessageType.Error, $"Failed to save skeleton asset.\n{ex.Message}");
+                Logger.Log(MessageType.Error, $"Failed to save animation asset.\n{ex.Message}");
             }
         }
 
@@ -839,7 +839,8 @@ class Geometry : Asset
         return data;
     }
 
-    public override List<AssetInfo> GetReferencedAssets() => Skeletons;
+    // TODO:
+    //public override List<AssetInfo> GetReferencedAssets() => Skeletons;
 
     private static void LODToBinary(MeshLOD lod, Guid skeletonGuid, BinaryWriter writer, out byte[] hash)
     {

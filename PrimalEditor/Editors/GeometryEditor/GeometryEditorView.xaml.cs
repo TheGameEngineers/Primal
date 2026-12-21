@@ -21,7 +21,7 @@ class TextureToIBLConverter : IValueConverter
     {
         if (value is ICollection<AssetInfo> info)
         {
-            return info.Where(x => x.Type == AssetType.Texture && (x.AssetFlags & (long)TextureFlags.IsCubeMap) != 0);
+            return info.Where(static x => x.Type == AssetType.Texture && (x.AssetFlags & (long)TextureFlags.IsCubeMap) != 0);
         }
         return null;
     }

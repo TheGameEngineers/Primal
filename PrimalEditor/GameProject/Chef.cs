@@ -310,7 +310,7 @@ static class Chef
                 File.Delete(file);
             }
 
-            var usedShaders = _savedMaterials.Values.SelectMany(x => x.ShaderFiles);
+            var usedShaders = _savedMaterials.Values.SelectMany(static x => x.ShaderFiles);
 
             // Remove unused shaders
             foreach (var fileName in existingShaders.Except(usedShaders))

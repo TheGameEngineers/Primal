@@ -51,15 +51,15 @@ class ShaderGroup
 
         public static UploadedShaderGroup UploadToEngine(ShaderGroup shaderGroup)
         {
-            if (shaderGroup.Count == 0 || shaderGroup.ByteCode.Any(x => x.Length == 0) ||
-                shaderGroup.Hash.Any(x => x.Length == 0))
+            if (shaderGroup.Count == 0 || shaderGroup.ByteCode.Any(static x => x.Length == 0) ||
+                shaderGroup.Hash.Any(static x => x.Length == 0))
             {
                 return null;
             }
 
             lock (_lock)
             {
-                var combinedHashes = shaderGroup.Hash.SelectMany(x => x).ToArray();
+                var combinedHashes = shaderGroup.Hash.SelectMany(static x => x).ToArray();
 
                 if (ID.IsValid(shaderGroup.ContentId) && _uploadedShaderIds.TryGetValue(shaderGroup.ContentId, out var uploadedShader))
                 {
@@ -218,7 +218,7 @@ class ShaderGroup
 
     public byte[] PackForEngine()
     {
-        if (Count == 0 || ByteCode.Any(x => x.Length == 0) || Hash.Any(x => x.Length == 0))
+        if (Count == 0 || ByteCode.Any(static x => x.Length == 0) || Hash.Any(static x => x.Length == 0))
         {
             return null;
         }

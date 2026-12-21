@@ -56,4 +56,9 @@ public partial class AnimationEditorView : UserControl
 
         editor.ShowChannelsForJoint(jointIndex, channels);
     }
+
+    private void OnAnimationData_CheckBox_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(RefreshSelectedJointChannels);
+    }
 }

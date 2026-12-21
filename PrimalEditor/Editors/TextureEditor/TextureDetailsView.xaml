@@ -99,7 +99,7 @@
                 <content:TextureImportSettingsView DataContext="{Binding ImportSettings}"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,25,0,0">
                     <Button Content="Re-import" Width="96" Margin="0,0,25,0" Command="{Binding ReimportCommand}"/>
-                    <Button Content="Save" Width="96" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSaveChanges}"/>
+                    <Button Content="Save" Width="96" Command="{Binding SaveCommand}"/>
                 </StackPanel>
             </StackPanel>
         </Expander>

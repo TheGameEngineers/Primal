@@ -283,7 +283,7 @@ namespace PrimalEditor.ContentToolsAPIStructs
         public byte ImportAnimations = 1;
         public byte CoalesceMeshes = 0;
 
-        private byte ToByte(bool value) => value ? (byte)1 : (byte)0;
+        private static byte ToByte(bool value) => value ? (byte)1 : (byte)0;
 
         public void FromContentSettings(Geometry geometry)
         {

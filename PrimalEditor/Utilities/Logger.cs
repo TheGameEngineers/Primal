@@ -72,7 +72,7 @@ static class Logger
 
     static Logger()
     {
-        FilteredMessages.Filter += (s, e) =>
+        FilteredMessages.Filter += static (s, e) =>
         {
             var type = (e.Item as LogMessage)?.MessageType;
             e.Accepted = type != null && (type & _messageFilter) != 0;

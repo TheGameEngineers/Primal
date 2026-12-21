@@ -391,6 +391,45 @@ class ChartSeries : INotifyPropertyChanged
         }
     } = 1.0;
 
+    public PenLineCap MarkerShape
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    } = PenLineCap.Square;
+
+    public double MarkerSize
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    } = 3;
+
+    public Brush MarkerBrush
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    } = Brushes.AliceBlue;
+
     public ObservableCollection<Point> Points
     {
         get;
@@ -737,8 +776,8 @@ partial class AnimationCurveView : UserControl
         _offsetX = mouse.X - dataX * newScaleX;
         _scaleX = newScaleX;
 
-        // Vertical zoom only when Shift is held
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+        // No vertical zoom when Shift is held
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != ModifierKeys.Shift)
         {
             var dataY = (_offsetY - mouse.Y) / _scaleY;
             var newScaleY = Math.Clamp(_scaleY * factor, 1e-9, 1e9);

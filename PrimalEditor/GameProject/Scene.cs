@@ -183,8 +183,8 @@ class Scene : ViewModelBase
 
     public List<(GameEntity Entity, bool IsEnabled)> DisableAndUpdate(List<GameEntity> entities, bool update = true)
     {
-        var enableList = entities.Select(x => (x, x.IsEnabled)).ToList();
-        entities.ForEach(x => x.IsEnabled = false);
+        var enableList = entities.Select(static x => (x, x.IsEnabled)).ToList();
+        entities.ForEach(static x => x.IsEnabled = false);
 
         if (update) Project.UpdateScene();
 
@@ -193,7 +193,7 @@ class Scene : ViewModelBase
 
     public void EnableAndUpdate(List<(GameEntity Entity, bool IsEnabled)> enableList, bool update = true)
     {
-        enableList.ForEach(x => x.Entity.IsEnabled = x.IsEnabled);
+        enableList.ForEach(static x => x.Entity.IsEnabled = x.IsEnabled);
         if (update) Project.UpdateScene();
     }
 

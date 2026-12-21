@@ -371,7 +371,7 @@ normalize_joint_weights(mesh& m)
 } // anonymous namespace
 
 void
-fbx_context::get_skinning_data(FbxMesh* fbx_mesh, mesh& m)
+fbx_context::get_skinning_data(FbxMesh* fbx_mesh, mesh& m, bool get_animations)
 {
     const s32 num_deformers{ fbx_mesh->GetDeformerCount(FbxDeformer::eSkin) };
     m.is_skeletal_mesh = num_deformers > 0;
@@ -484,7 +484,17 @@ fbx_context::get_skinning_data(FbxMesh* fbx_mesh, mesh& m)
     {
         normalize_joint_weights(m);
         note_imported_skeleton_root(_imported_skeleton_roots, joint_nodes);
-        get_animation_data(joint_nodes, m);
+        if (get_animations)
+        {
+            get_animation_data(joint_nodes, m);
+        }
+        else
+        {
+            m.inverse_bind_pose.clear();
+            m.joint_names.clear();
+            m.joint_hierarchy.clear();
+            m.animation_clips.clear();
+        }
     }
     else
     {

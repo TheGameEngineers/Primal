@@ -66,8 +66,9 @@
                                 </Path>
 
                                 <!-- 3x3 Pixel Square Markers -->
-                                <Path Stroke="{StaticResource Editor.FontBrush}" StrokeThickness="3" StrokeStartLineCap="Square"
-                                      StrokeEndLineCap="Square" Opacity="{Binding MarkersOpacity, ElementName=Root}">
+                                <Path Stroke="{Binding MarkerBrush}" StrokeThickness="{Binding MarkerSize}"
+                                      StrokeStartLineCap="{Binding MarkerShape}" StrokeEndLineCap="{Binding MarkerShape}"
+                                      Opacity="{Binding MarkersOpacity, ElementName=Root}">
                                     <Path.Style>
                                         <Style TargetType="{x:Type Path}">
                                             <Style.Triggers>
@@ -128,7 +129,8 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Margin="0,2">
                                     <Rectangle Width="14" Height="3" Fill="{Binding Stroke}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{StaticResource Editor.FontBrush}" />
+                                    <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{StaticResource Editor.FontBrush}" Width="70"/>
+                                    <TextBlock Text="{Binding Points.Count, StringFormat='({0})'}" Foreground="Moccasin" Opacity="0.7"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

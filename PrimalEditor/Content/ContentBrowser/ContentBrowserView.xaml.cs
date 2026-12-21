@@ -9,6 +9,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -127,6 +129,10 @@ partial class ContentBrowserView : UserControl, IDisposable
     private Point _clickPosition;
     private bool _capturedLeft;
     private bool _startDrag;
+    private bool _isBoxSelecting;
+    private bool _boxSelectionAdditive;
+    private Point _boxSelectionStart;
+    private HashSet<ContentInfo> _boxSelectionOriginalItems = [];
     private bool _isFolderContentDragOver;
 
     public SelectionMode SelectionMode
@@ -270,8 +276,10 @@ _addCurrentDirectory:
 
     private void OnPathStack_Button_Click(object sender, RoutedEventArgs e)
     {
-        var vm = DataContext as ContentBrowser;
-        vm.SelectedFolder = (sender as Button).DataContext as string;
+        if (DataContext is ContentBrowser vm && sender is Button { DataContext: string path })
+        {
+            vm.SelectedFolder = path;
+        }
     }
 
     private void OnGridViewColumnHeader_Click(object sender, RoutedEventArgs e)
@@ -336,7 +344,7 @@ _addCurrentDirectory:
         {
             switch (info.Type)
             {
-                case AssetType.Animation: 
+                case AssetType.Animation:
                     editor = OpenEditorPanel<AnimationEditorView>(info, "Animation Editor", true);
                     break;
                 case AssetType.Audio: break;
@@ -461,17 +469,53 @@ _addCurrentDirectory:
 
     private void OnFolderContent_ListView_PreviewMouse_LBD(object sender, MouseButtonEventArgs e)
     {
-
-        var item = (e.OriginalSource as DependencyObject)?.FindVisualParent<ListViewItemEx>();
+        var source = e.OriginalSource as DependencyObject;
+        var item = source?.FindVisualParent<ListViewItemEx>();
         if (item != null)
         {
             _clickPosition = e.GetPosition(this);
             _capturedLeft = true;
+            return;
         }
+
+        if (source?.FindVisualParent<GridViewColumnHeader>() != null ||
+            source?.FindVisualParent<ScrollBar>() != null)
+            return;
+
+        if (SelectionMode == SelectionMode.Single)
+        {
+            folderListView.UnselectAll();
+            return;
+        }
+
+        _isBoxSelecting = true;
+        _boxSelectionAdditive = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        _boxSelectionStart = e.GetPosition(folderListView);
+        _clickPosition = e.GetPosition(this);
+        _capturedLeft = false;
+        _boxSelectionOriginalItems = _boxSelectionAdditive
+            ? [.. folderListView.SelectedItems.OfType<ContentInfo>()]
+            : [];
+
+        if (!_boxSelectionAdditive)
+        {
+            folderListView.UnselectAll();
+        }
+
+        Mouse.Capture(folderListView, CaptureMode.SubTree);
     }
 
     private void OnFolderContent_ListView_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_isBoxSelecting)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed)
+            {
+                UpdateBoxSelection(e.GetPosition(folderListView));
+            }
+            return;
+        }
+
         if (_capturedLeft && e.LeftButton == MouseButtonState.Pressed)
         {
             var mousePosition = e.GetPosition(this);
@@ -503,6 +547,44 @@ _addCurrentDirectory:
         {
             _capturedLeft = false;
             _startDrag = false;
+        }
+    }
+
+    private void OnFolderContent_ListView_PreviewMouse_LBU(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isBoxSelecting) return;
+
+        _isBoxSelecting = false;
+        selectionRectangle.Visibility = Visibility.Collapsed;
+        _boxSelectionOriginalItems.Clear();
+        Mouse.Capture(null);
+        e.Handled = true;
+    }
+
+    private void UpdateBoxSelection(Point mousePosition)
+    {
+        var selection = new Rect(_boxSelectionStart, mousePosition);
+        if (selection.Width < 2 && selection.Height < 2)
+        {
+            selectionRectangle.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Canvas.SetLeft(selectionRectangle, selection.Left);
+        Canvas.SetTop(selectionRectangle, selection.Top);
+        selectionRectangle.Width = selection.Width;
+        selectionRectangle.Height = selection.Height;
+        selectionRectangle.Visibility = Visibility.Visible;
+
+        for (var index = 0; index < folderListView.Items.Count; ++index)
+        {
+            if (folderListView.ItemContainerGenerator.ContainerFromIndex(index) is not ListViewItemEx item)
+                continue;
+
+            var itemBounds = item.TransformToAncestor(folderListView).TransformBounds(new Rect(item.RenderSize));
+            var intersects = selection.IntersectsWith(itemBounds);
+            var wasSelected = _boxSelectionOriginalItems.Contains(item.DataContext as ContentInfo);
+            item.IsSelected = intersects || (_boxSelectionAdditive && wasSelected);
         }
     }
 
@@ -616,4 +698,107 @@ _addCurrentDirectory:
         var vm = DataContext as ContentBrowser;
         OpenImportSettingsConfigurator(null, vm.SelectedFolder, true);
     }
+
+    private async void OnOpenExplorer_Button_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ContentBrowser browser || string.IsNullOrEmpty(browser.SelectedFolder))
+            return;
+
+        var folderPath = browser.SelectedFolder;
+        var selectedPaths = folderListView.SelectedItems.OfType<ContentInfo>().Select(static item => item.FullPath).ToArray();
+
+        try
+        {
+            await Task.Run(() => OpenShellFolderAndSelectItems(folderPath, selectedPaths));
+        }
+        catch (Exception ex) when (ex is COMException or Win32Exception)
+        {
+            MessageBox.Show(ex.Message, "Unable to open folder in Explorer", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private static void OpenShellFolderAndSelectItems(string folderPath, string[] selectedPaths)
+    {
+        if (selectedPaths.Length == 0)
+        {
+            Process.Start(new ProcessStartInfo(folderPath) { UseShellExecute = true });
+            return;
+        }
+
+        var folderPidl = IntPtr.Zero;
+        var childPidlsBuffer = IntPtr.Zero;
+        var itemPidls = new List<IntPtr>();
+        try
+        {
+            folderPidl = ParseShellDisplayName(folderPath);
+            var childPidls = new IntPtr[selectedPaths.Length];
+
+            for (var index = 0; index < selectedPaths.Length; ++index)
+            {
+                var itemPidl = ParseShellDisplayName(selectedPaths[index]);
+                itemPidls.Add(itemPidl);
+                childPidls[index] = ILFindLastID(itemPidl);
+            }
+
+            if (childPidls.Length > 0)
+            {
+                childPidlsBuffer = Marshal.AllocHGlobal(IntPtr.Size * childPidls.Length);
+                for (var index = 0; index < childPidls.Length; ++index)
+                {
+                    Marshal.WriteIntPtr(childPidlsBuffer, index * IntPtr.Size, childPidls[index]);
+                }
+            }
+
+            var result = SHOpenFolderAndSelectItems(folderPidl, (uint)childPidls.Length, childPidlsBuffer, 0);
+            if (result < 0)
+            {
+                Marshal.ThrowExceptionForHR(result);
+            }
+        }
+        finally
+        {
+            if (childPidlsBuffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(childPidlsBuffer);
+            }
+
+            foreach (var itemPidl in itemPidls)
+            {
+                ILFree(itemPidl);
+            }
+
+            if (folderPidl != IntPtr.Zero)
+            {
+                ILFree(folderPidl);
+            }
+        }
+    }
+
+    private static IntPtr ParseShellDisplayName(string path)
+    {
+        var result = SHParseDisplayName(path, IntPtr.Zero, out var pidl, 0, out _);
+        if (result < 0)
+        {
+            if (pidl != IntPtr.Zero)
+            {
+                ILFree(pidl);
+            }
+
+            Marshal.ThrowExceptionForHR(result);
+        }
+
+        return pidl;
+    }
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHParseDisplayName(string name, IntPtr bindingContext, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+
+    [LibraryImport("shell32.dll")]
+    private static partial IntPtr ILFindLastID(IntPtr pidl);
+
+    [LibraryImport("shell32.dll")]
+    private static partial void ILFree(IntPtr pidl);
+
+    [LibraryImport("shell32.dll")]
+    private static partial int SHOpenFolderAndSelectItems(IntPtr pidlFolder, uint itemCount, IntPtr itemPidls, uint flags);
 }
