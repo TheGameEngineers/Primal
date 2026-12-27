@@ -41,7 +41,7 @@ class NewProject : ViewModelBase
             {
                 field = value;
                 ValidateProjectPath();
-                OnPropertyChanged(nameof(ProjectName));
+                OnPropertyChanged();
             }
         }
     } = "NewProject";
@@ -55,7 +55,7 @@ class NewProject : ViewModelBase
             {
                 field = value;
                 ValidateProjectPath();
-                OnPropertyChanged(nameof(ProjectPath));
+                OnPropertyChanged();
             }
         }
     } = $@"{Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)}\PrimalProjects\";
@@ -68,7 +68,7 @@ class NewProject : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsValid));
+                OnPropertyChanged();
             }
         }
     } = true;
@@ -81,7 +81,7 @@ class NewProject : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ErrorMsg));
+                OnPropertyChanged();
             }
         }
     }
@@ -165,7 +165,7 @@ class NewProject : ViewModelBase
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to create {ProjectName}");
+            Logger.Log(MessageType.Error, $"Failed to create {ProjectName}\n{ex.Message}");
             throw;
         }
     }
@@ -219,7 +219,7 @@ class NewProject : ViewModelBase
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to read project templates");
+            Logger.Log(MessageType.Error, $"Failed to read project templates\n{ex.Message}");
             throw;
         }
     }

@@ -5,7 +5,6 @@ using PrimalEditor.DllWrappers;
 using PrimalEditor.Utilities;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -34,7 +33,7 @@ class Scene : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -49,7 +48,7 @@ class Scene : ViewModelBase
             {
                 field = value;
                 SetActiveGameEntities(field);
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }
@@ -70,7 +69,7 @@ class Scene : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     } = LightSet.DefaultKey;
@@ -172,10 +171,10 @@ class Scene : ViewModelBase
     public List<IdType> GetGeometryComponentIds()
     {
         var ids = GameEntities
-            .Where(entity => entity.IsEnabled && entity.IsActive)
-            .Select(entity => entity.GetComponent<Geometry>())
-            .Where(c => c != null)
-            .Select(c => c.GetComponentId())
+            .Where(static entity => entity.IsEnabled && entity.IsActive)
+            .Select(static entity => entity.GetComponent<Geometry>())
+            .Where(static c => c != null)
+            .Select(static c => c.GetComponentId())
             .ToList();
 
         Debug.Assert(ids.All(ID.IsValid));
@@ -184,8 +183,8 @@ class Scene : ViewModelBase
 
     public List<(GameEntity Entity, bool IsEnabled)> DisableAndUpdate(List<GameEntity> entities, bool update = true)
     {
-        var enableList = entities.Select(x => (x, x.IsEnabled)).ToList();
-        entities.ForEach(x => x.IsEnabled = false);
+        var enableList = entities.Select(static x => (x, x.IsEnabled)).ToList();
+        entities.ForEach(static x => x.IsEnabled = false);
 
         if (update) Project.UpdateScene();
 
@@ -194,7 +193,7 @@ class Scene : ViewModelBase
 
     public void EnableAndUpdate(List<(GameEntity Entity, bool IsEnabled)> enableList, bool update = true)
     {
-        enableList.ForEach(x => x.Entity.IsEnabled = x.IsEnabled);
+        enableList.ForEach(static x => x.Entity.IsEnabled = x.IsEnabled);
         if (update) Project.UpdateScene();
     }
 

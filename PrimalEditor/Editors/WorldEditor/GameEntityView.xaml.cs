@@ -21,7 +21,7 @@ namespace PrimalEditor.Editors;
 class NoAccessKeyConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {        
+    {
         if (value is not string str) return value;
         return str.Replace("_", "__");
     }
@@ -73,8 +73,8 @@ partial class GameEntityView : UserControl
         _isEnabled.Clear();
         _names.Clear();
 
-        _isEnabled.AddRange(vm.SelectedEntities.Select(x => (x, x.IsEnabled)));
-        _names.AddRange(vm.SelectedEntities.Select(x => (x, x.Name)));
+        _isEnabled.AddRange(vm.SelectedEntities.Select(static x => (x, x.IsEnabled)));
+        _names.AddRange(vm.SelectedEntities.Select(static x => (x, x.Name)));
     }
 
     private void SetUndoRedo()
@@ -116,7 +116,7 @@ partial class GameEntityView : UserControl
         return new(() =>
         {
             _disableUndoRedo = true;
-            oldValues.ForEach(x => x.Entity.Name = x.Name);
+            oldValues.ForEach(static x => x.Entity.Name = x.Name);
             MSEntity.Refresh();
             GetValues(MSEntity.CurrentSelection);
             _disableUndoRedo = false;
@@ -179,44 +179,160 @@ partial class GameEntityView : UserControl
         menu.IsOpen = true;
     }
 
-    private static void ResetComponent(List<(GameEntity Entity, Component Component)> changedEntities, Action<GameEntity, Component> action)
+    private static void ResetComponent(
+        List<(GameEntity Entity, Component Component, int Index)> changedEntities,
+        Action<GameEntity, Component, int> action)
     {
         var scene = changedEntities[0].Entity.ParentScene;
         var enableList = scene.DisableAndUpdate([.. changedEntities.Select(x => x.Entity)]);
-        changedEntities.ForEach(x => action(x.Entity, x.Component));
-        MSEntity.RestoreEntityStates(changedEntities.Select(x => x.Entity));
-        scene.EnableAndUpdate(enableList);
-        MSEntity.Refresh();
+        try
+        {
+            changedEntities.ForEach(x => action(x.Entity, x.Component, x.Index));
+            MSEntity.RestoreEntityStates(changedEntities.Select(x => x.Entity));
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+            MSEntity.Refresh();
+        }
     }
 
     private void AddComponent(ComponentType componentType, object data)
     {
         var creationFunction = ComponentFactory.GetCreationFunction(componentType);
-        var changedEntities = new List<(GameEntity Entity, Component Component)>();
+        var changedEntities = new List<(GameEntity Entity, Component Component, int Index)>();
         var vm = DataContext as MSEntity;
         var enableList = vm.ParentScene.DisableAndUpdate(vm.SelectedEntities);
 
-        foreach (var entity in vm.SelectedEntities)
+        try
         {
-            var component = creationFunction(entity, data);
-            if (entity.AddComponent(component))
+            foreach (var entity in vm.SelectedEntities)
             {
-                changedEntities.Add((entity, component));
+                var component = creationFunction(entity, data);
+                if (entity.AddComponent(component))
+                {
+                    changedEntities.Add((entity, component, entity.Components.Count - 1));
+                }
             }
         }
-
-        vm.ParentScene.EnableAndUpdate(enableList);
+        finally
+        {
+            vm.ParentScene.EnableAndUpdate(enableList);
+        }
 
         if (changedEntities.Count > 0)
         {
             MSEntity.Refresh();
 
             Project.UndoRedo.Add(new UndoRedoAction(
-            () => ResetComponent(changedEntities, (entity, component) => entity.RemoveComponent(component)),
-            () => ResetComponent(changedEntities, (entity, component) => entity.AddComponent(component)),
-            $"Add {componentType} component"));
+                () => ResetComponent(changedEntities, static (entity, component, _) => entity.RemoveComponent(component)),
+                () => ResetComponent(changedEntities, static (entity, component, index) => entity.AddComponent(component, index)),
+                $"Add {componentType} component"));
         }
     }
+
+    private void RemoveComponent(Type componentType)
+    {
+        var changedEntities = new List<(GameEntity Entity, Component Component, int Index)>();
+        var vm = DataContext as MSEntity;
+        var enableList = vm.ParentScene.DisableAndUpdate(vm.SelectedEntities);
+
+        try
+        {
+            foreach (var entity in vm.SelectedEntities)
+            {
+                if (entity.GetComponent(componentType) is { } component)
+                {
+                    var index = entity.Components.IndexOf(component);
+                    entity.RemoveComponent(component);
+                    changedEntities.Add((entity, component, index));
+                }
+            }
+        }
+        finally
+        {
+            vm.ParentScene.EnableAndUpdate(enableList);
+        }
+
+        if (changedEntities.Count > 0)
+        {
+            ResetComponent(changedEntities, static (_, _, _) => { });
+            MSEntity.Refresh();
+
+            Project.UndoRedo.Add(new UndoRedoAction(
+                () => ResetComponent(changedEntities, static (entity, component, index) => entity.AddComponent(component, index)),
+                () => ResetComponent(changedEntities, static (entity, component, _) => entity.RemoveComponent(component)),
+                $"Remove {componentType} component"));
+        }
+    }
+
+    private bool CanMoveComponent(IMSComponent component, int direction)
+    {
+        if (component is null or MSTransform || DataContext is not MSEntity vm) return false;
+
+        var componentType = GetComponentType(component);
+        return vm.SelectedEntities.Any(entity =>
+        {
+            var selectedComponent = entity.GetComponent(componentType);
+            if (selectedComponent is null) return false;
+
+            var index = entity.Components.IndexOf(selectedComponent);
+            var targetIndex = index + direction;
+            return targetIndex > 0 && targetIndex < entity.Components.Count;
+        });
+    }
+
+    private void MoveComponent(IMSComponent component, int direction)
+    {
+        if (!CanMoveComponent(component, direction) || DataContext is not MSEntity vm) return;
+
+        var componentType = GetComponentType(component);
+        var movedComponents = new List<(GameEntity Entity, Component Component, int OldIndex, int NewIndex)>();
+
+        foreach (var entity in vm.SelectedEntities)
+        {
+            var selectedComponent = entity.GetComponent(componentType);
+            if (selectedComponent is null) continue;
+
+            var index = entity.Components.IndexOf(selectedComponent);
+            var targetIndex = index + direction;
+            if (targetIndex <= 0 || targetIndex >= entity.Components.Count) continue;
+
+            if (entity.MoveComponent(selectedComponent, targetIndex))
+            {
+                movedComponents.Add((entity, selectedComponent, index, targetIndex));
+            }
+        }
+
+        if (movedComponents.Count > 0)
+        {
+            MSEntity.Refresh();
+            var oldIndices = movedComponents.Select(static x => (x.Entity, x.Component, x.OldIndex)).ToList();
+            var newIndices = movedComponents.Select(static x => (x.Entity, x.Component, x.NewIndex)).ToList();
+            var componentName = componentType.Name;
+            var entityLabel = vm.SelectedEntities.Count == 1 ? "entity" : "entities";
+
+            Project.UndoRedo.Add(new UndoRedoAction(
+                () => SetComponentIndices(oldIndices),
+                () => SetComponentIndices(newIndices),
+                $"Move {componentName} component {(direction == -1 ? "up" : "down")} for game {entityLabel}"));
+        }
+    }
+
+    private static void SetComponentIndices(List<(GameEntity Entity, Component Component, int Index)> components)
+    {
+        components.ForEach(static c => c.Entity.MoveComponent(c.Component, c.Index));
+        MSEntity.Refresh();
+    }
+
+    private static Type GetComponentType(IMSComponent component)
+        => component switch
+        {
+            MSTransform => typeof(Transform),
+            MSGeometry => typeof(Components.Geometry),
+            MSScript => typeof(Script),
+            _ => throw new ArgumentException("Unknown component type")
+        };
 
     private void OnAddScriptComponent(object sender, RoutedEventArgs e)
     {
@@ -232,5 +348,40 @@ partial class GameEntityView : UserControl
     {
         e.Handled = true;
         new NewScriptDialog().ShowDialog();
+    }
+
+    private void OnMoveUpComponent(object sender, ExecutedRoutedEventArgs e)
+    {
+        MoveComponent(e.Parameter as IMSComponent, -1);
+    }
+
+    private void CanMoveUpComponent(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = CanMoveComponent(e.Parameter as IMSComponent, -1);
+    }
+
+    private void OnMoveDownComponent(object sender, ExecutedRoutedEventArgs e)
+    {
+        MoveComponent(e.Parameter as IMSComponent, 1);
+    }
+
+    private void CanMoveDownComponent(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = CanMoveComponent(e.Parameter as IMSComponent, 1);
+    }
+
+    private void OnRemoveComponent(object sender, ExecutedRoutedEventArgs e)
+    {
+        var componentType = GetComponentType(e.Parameter as IMSComponent);
+        if (e.Parameter is not MSTransform)
+        {
+            RemoveComponent(componentType);
+        }
+    }
+
+    private void CanRemoveComponent(object sender, CanExecuteRoutedEventArgs e)
+    {
+        var component = e.Parameter;
+        e.CanExecute = component is not MSTransform;
     }
 }

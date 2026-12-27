@@ -12,7 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Resources\Icons\Primal.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <OutputPath>..\$(Platform)\$(Configuration)\</OutputPath>
     <IntermediateOutputPath>..\$(Platform)\intermediate\$(MSBuildProjectName)\$(Configuration)\</IntermediateOutputPath>
   </PropertyGroup>
@@ -31,6 +31,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Resources\AnimationEditor\Crosshair.cur" />
+    <Resource Include="Resources\Content\Animation.png" />
+    <Resource Include="Resources\Content\Skeleton.png" />
     <Resource Include="Resources\ContentBrowser\FolderLarge.png" />
     <Resource Include="Resources\ContentBrowser\FolderSmall.png" />
     <Resource Include="Resources\ContentBrowser\ListView.png" />
@@ -44,6 +47,7 @@
     <Resource Include="Resources\RenderSurface\CameraSettings.png" />
     <Resource Include="Resources\TextureEditor\ChannelSelectShader.cso" />
     <Resource Include="Resources\TextureEditor\Checker64.png" />
+    <Resource Include="Resources\Utilities\Noise64.png" />
     <Resource Include="Resources\WorldEditor\BuildDll.png" />
     <Resource Include="Resources\WorldEditor\Launch.png" />
     <Resource Include="Resources\WorldEditor\LaunchDebug.png" />

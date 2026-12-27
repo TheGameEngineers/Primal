@@ -203,7 +203,12 @@
                 <GridViewColumn.CellTemplate>
                     <DataTemplate>
                         <DockPanel HorizontalAlignment="Stretch">
-                            <Image Style="{StaticResource SmallIconStyle}" Width="18" Margin="5,0" VerticalAlignment="Center"/>
+                            <DockPanel.ToolTip>
+                                <Border Background="{StaticResource Editor.Window.GrayBrush1}" Margin="-7" VerticalAlignment="Center">
+                                    <Image Style="{StaticResource LargeIconStyle}" Width="180" Height="180"/>
+                                </Border>
+                            </DockPanel.ToolTip>
+                            <Image Style="{StaticResource SmallIconStyle}" Width="32" Height="32" Margin="5,0" VerticalAlignment="Center"/>
                             <Grid VerticalAlignment="Center" HorizontalAlignment="Stretch">
                                 <TextBlock Text="{Binding FileName}" Margin="5,2,0,2" TextTrimming="CharacterEllipsis"/>
                                 <TextBox Margin="0,-2" HorizontalAlignment="Stretch" Padding="2,0,0,0" Style="{StaticResource TextBoxStyle_WithRename}"
@@ -237,7 +242,7 @@
         <DataTemplate x:Key="tileTemplate">
             <StackPanel Width="{StaticResource AssetIconWidth}" HorizontalAlignment="Center">
                 <StackPanel.CacheMode>
-                    <BitmapCache EnableClearType="True" RenderAtScale="4"/>
+                    <BitmapCache EnableClearType="True" RenderAtScale="1"/>
                 </StackPanel.CacheMode>
                 <Border MinHeight="{StaticResource AssetIconWidth}">
                     <Image Style="{StaticResource LargeIconStyle}">
@@ -261,6 +266,7 @@
         <local:PlainView x:Key="tileView" ItemTemplate="{StaticResource tileTemplate}">
             <local:PlainView.ItemContainerStyle>
                 <Style TargetType="{x:Type controls:ListViewItemEx}" BasedOn="{StaticResource ListBoxItemStyle}">
+                    <Setter Property="Margin" Value="3"/>
                     <Setter Property="Padding" Value="10,5"/>
                     <EventSetter Event="MouseDoubleClick" Handler="OnContent_Item_MouseDoubleClick"/>
                     <EventSetter Event="KeyDown" Handler="OnContent_Item_KeyDown"/>
@@ -306,17 +312,19 @@
 
         <controls:ListViewEx ItemsSource="{Binding FolderContent}" Grid.Row="1" x:Name="folderListView"
                              ContextMenu="{StaticResource contextMenu}" IsTextSearchEnabled="True"
-                             TextSearch.TextPath="FileName">
+                             TextSearch.TextPath="FileName" Drop="OnListViewEx_Drop" BorderBrush="{x:Null}">
             <controls:ListViewEx.Style>
                 <Style TargetType="{x:Type controls:ListViewEx}">
                     <Setter Property="Background" Value="{StaticResource Editor.Window.GrayBrush2}"/>
-                    <Setter Property="ListBox.BorderThickness" Value="0"/>
+                    <Setter Property="ListBox.BorderThickness" Value="1"/>
                     <Setter Property="AllowDrop" Value="{Binding Path=AllowImport, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type local:ContentBrowserView}}}"/>
                     <Setter Property="View" Value="{StaticResource gridView}"/>
                     <Setter Property="SelectionMode" Value="{Binding Path=SelectionMode, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type local:ContentBrowserView}}}"/>
                     <EventSetter Event="DragEnter" Handler="OnFolderContent_ListView_DragEnter"/>
+                    <EventSetter Event="DragLeave" Handler="OnFolderContent_ListView_DragLeave"/>
                     <EventSetter Event="SelectionChanged" Handler="OnFolderContent_ListView_SelectionChanged"/>
                     <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnFolderContent_ListView_PreviewMouse_LBD"/>
+                    <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnFolderContent_ListView_PreviewMouse_LBU"/>
                     <EventSetter Event="MouseMove" Handler="OnFolderContent_ListView_MouseMove"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Path=IsChecked, ElementName=listViewToggle}" Value="False">
@@ -334,86 +342,16 @@
             </controls:ListViewEx.Style>
         </controls:ListViewEx>
 
-        <Border Visibility="Collapsed" d:Visibility="Visible" Background="Transparent"
-                x:Name="dropBorder" AllowDrop="{Binding Path=AllowDrop, ElementName=folderListView}" Grid.Row="1"
-                DragLeave="OnDropBorder_DragLeave" Drop="OnDropBorder_Drop">
-            <Grid>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                    </Grid.RowDefinitions>
-                    <Border x:Name="filesDrop" Background="Transparent" Grid.Row="0"/>
-                    <Border x:Name="cfgDrop" Background="Transparent" Grid.Row="1"/>
-                </Grid>
-                <Border BorderBrush="{StaticResource Editor.OrangeBrush}" BorderThickness="2" CornerRadius="50" Background="#66000000"
-                        SnapsToDevicePixels="True" UseLayoutRounding="True" IsHitTestVisible="False">
-                    <Border Background="#cc000000" VerticalAlignment="Center" HorizontalAlignment="Center"
-                            CornerRadius="20" BorderBrush="{StaticResource Editor.OrangeBrush}" BorderThickness="2">
-                        <StackPanel>
-                            <Border CornerRadius="16,16,0,0" HorizontalAlignment="Center" Width="250" x:Name="filesBorder" Background="Transparent">
-                                <TextBlock x:Name="filesText" Text="Import Individual Files" FontFamily="Bahnschrift condensed" FontSize="24"
-                                       Foreground="{StaticResource Editor.FontBrush}" Margin="20" HorizontalAlignment="Center"/>
-                            </Border>
-                            <Border CornerRadius="0,0,16,16" HorizontalAlignment="Center" Width="250" x:Name="cfgBorder" Background="Transparent">
-                                <TextBlock x:Name="cfgText" Text="Configure Import Settings" FontFamily="Bahnschrift condensed" FontSize="24"
-                                       Foreground="{StaticResource Editor.FontBrush}" Margin="20" HorizontalAlignment="Center"/>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-                </Border>
-            </Grid>
-            <Border.Triggers>
-                <EventTrigger RoutedEvent="DragEnter" SourceName="filesDrop">
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <ColorAnimation Storyboard.TargetName="filesBorder" Storyboard.TargetProperty="Background.Color"
-                                            From="Transparent" To="{StaticResource Editor.OrangeColor}" Duration="0:0:0.2"/>
-                            <DoubleAnimation Storyboard.TargetName="filesBorder" Storyboard.TargetProperty="Background.Opacity"
-                                             From="0" To="0.6" Duration="0:0:0.2"/>
-                            <ColorAnimation Storyboard.TargetName="filesText" Storyboard.TargetProperty="Foreground.Color"
-                                            From="{StaticResource Editor.FontColor}" To="White" Duration="0:0:0.2"/>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </EventTrigger>
-                <EventTrigger RoutedEvent="DragLeave" SourceName="filesDrop">
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <ColorAnimation Storyboard.TargetName="filesBorder" Storyboard.TargetProperty="Background.Color"
-                                            From="{StaticResource Editor.OrangeColor}" To="Transparent"  Duration="0:0:0.2"/>
-                            <DoubleAnimation Storyboard.TargetName="filesBorder" Storyboard.TargetProperty="Background.Opacity"
-                                             From="0.6" To="0" Duration="0:0:0.2"/>
-                            <ColorAnimation Storyboard.TargetName="filesText" Storyboard.TargetProperty="Foreground.Color"
-                                            From="White" To="{StaticResource Editor.FontColor}" Duration="0:0:0.2"/>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </EventTrigger>
-                <EventTrigger RoutedEvent="DragEnter" SourceName="cfgDrop">
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <ColorAnimation Storyboard.TargetName="cfgBorder" Storyboard.TargetProperty="Background.Color"
-                                            From="Transparent" To="{StaticResource Editor.OrangeColor}" Duration="0:0:0.2"/>
-                            <DoubleAnimation Storyboard.TargetName="cfgBorder" Storyboard.TargetProperty="Background.Opacity"
-                                             From="0" To="0.6" Duration="0:0:0.2"/>
-                            <ColorAnimation Storyboard.TargetName="cfgText" Storyboard.TargetProperty="Foreground.Color"
-                                            From="{StaticResource Editor.FontColor}" To="White" Duration="0:0:0.2"/>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </EventTrigger>
-                <EventTrigger RoutedEvent="DragLeave" SourceName="cfgDrop">
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <ColorAnimation Storyboard.TargetName="cfgBorder" Storyboard.TargetProperty="Background.Color"
-                                            From="{StaticResource Editor.OrangeColor}" To="Transparent"  Duration="0:0:0.2"/>
-                            <DoubleAnimation Storyboard.TargetName="cfgBorder" Storyboard.TargetProperty="Background.Opacity"
-                                             From="0.6" To="0" Duration="0:0:0.2"/>
-                            <ColorAnimation Storyboard.TargetName="cfgText" Storyboard.TargetProperty="Foreground.Color"
-                                            From="White" To="{StaticResource Editor.FontColor}" Duration="0:0:0.2"/>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </EventTrigger>
-            </Border.Triggers>
-        </Border>
+        <Canvas x:Name="selectionCanvas" Grid.Row="1" IsHitTestVisible="False" ClipToBounds="True">
+            <Rectangle x:Name="selectionRectangle" Visibility="Collapsed" StrokeThickness="1" RadiusX="3" RadiusY="3">
+                <Rectangle.Fill>
+                    <SolidColorBrush Color="{StaticResource Editor.Selected.BackgroundColor}" Opacity="0.25"/>
+                </Rectangle.Fill>
+                <Rectangle.Stroke>
+                    <SolidColorBrush Color="{StaticResource Editor.Selected.BackgroundColor}" Opacity="0.8"/>
+                </Rectangle.Stroke>
+            </Rectangle>
+        </Canvas>
 
         <Border Background="{StaticResource Editor.Window.GrayBrush3}" VerticalAlignment="Top">
             <Border.Effect>
@@ -433,18 +371,16 @@
                                     </Style.Triggers>
                                 </Style>
                             </Button.Style>
-                            <Button.Content>
-                                <Image Source="pack://application:,,,/Resources/ContentBrowser/OpenImportCfg.png"/>
-                            </Button.Content>
+                            <Image Source="pack://application:,,,/Resources/ContentBrowser/OpenImportCfg.png"/>
                         </Button>
                         <ToggleButton Padding="1" Focusable="False" x:Name="listViewToggle" Width="24"
                                       Style="{StaticResource ListViewToggleButtonStyle}" d:IsChecked="True"/>
                     </StackPanel>
                     <TextBox VerticalAlignment="Stretch"/>
                 </DockPanel>
-                <StackPanel Orientation="Horizontal" x:Name="pathStack" Margin="0,0,0,5">
+                <StackPanel Orientation="Horizontal" x:Name="pathStack" Margin="5,0,0,5">
                     <StackPanel.Resources>
-                        <Style TargetType="{x:Type Button}" x:Key="{x:Type Button}">
+                        <Style TargetType="{x:Type Button}" x:Key="{x:Type Button}" BasedOn="{StaticResource PrimalButtonStyle}">
                             <Setter Property="Margin" Value="2,1"/>
                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                             <Setter Property="Background" Value="Transparent"/>
@@ -485,10 +421,10 @@
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
-                            </Setter>
+                            </Setter>                            
                             <EventSetter Event="Click" Handler="OnPathStack_Button_Click"/>
                         </Style>
-
+                        
                         <Style TargetType="{x:Type Path}" x:Key="{x:Type Path}">
                             <Setter Property="Margin" Value="0,3,0,0"/>
                             <Setter Property="Data" Value="M0,0 L1.5,0 L4.5,3 L1.5,6 L0,6 L3,3 z"/>
@@ -497,7 +433,10 @@
                             <Setter Property="VerticalAlignment" Value="Center"/>
                         </Style>
                     </StackPanel.Resources>
-                    <Image Source="pack://application:,,,/Resources/ContentBrowser/FolderSmall.png" Width="24" Margin="5,0,0,2"/>
+                    <Button Style="{StaticResource PrimalButtonStyle}" Click="OnOpenExplorer_Button_Click" Cursor="Hand"
+                            Background="Transparent" Padding="0" Width="32" Height="24" BorderThickness="0">
+                        <Image Source="pack://application:,,,/PrimalEditor;component/Resources/ContentBrowser/FolderSmall.png"/>
+                    </Button>
                 </StackPanel>
             </DockPanel>
         </Border>

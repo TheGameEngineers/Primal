@@ -135,16 +135,19 @@
                 <ToggleButton Width="26" Height="24" Padding="0,6" Background="Transparent" BorderThickness="0"
                               Click="OnRun_ToggleButton_Click" Focusable="False" ToolTip="Run scripts (Shift+F6)"
                               Margin="5,0" x:Name="runToggleButton">
-                    <Path Data="M 0,0.167 Q 0,0 0.141,0.088 L 0.659,0.412 Q 0.8,0.5 0.659,0.588 L 0.141,0.912 Q 0,1 0,0.833 Z"
-                          Stretch="Uniform" Margin="2,0,0,0">
+                    <Path Stretch="Uniform">
                         <Path.Style>
                             <Style TargetType="{x:Type Path}">
                                 <Setter Property="Fill" Value="{StaticResource Editor.OrangeBrush}"/>
                                 <Setter Property="Opacity" Value="0.7"/>
+                                <Setter Property="Margin" Value="2,0,0,0"/>
+                                <Setter Property="Data" Value="M 0,0.167 Q 0,0 0.141,0.088 L 0.659,0.412 Q 0.8,0.5 0.659,0.588 L 0.141,0.912 Q 0,1 0,0.833 Z"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}" Value="True">
-                                        <Setter Property="Fill" Value="White"/>
+                                        <Setter Property="Fill" Value="{StaticResource Editor.RedBrush}"/>
                                         <Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Margin" Value="0.5"/>
+                                        <Setter Property="Data" Value="M 0.1,0 L 0.9,0 Q 1,0 1,0.1 L 1,0.9 Q 1,1 0.9,1 L 0.1,1 Q 0,1 0,0.9 L 0,0.1 Q 0,0 0.1,0 Z"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

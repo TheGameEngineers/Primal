@@ -1,67 +1,37 @@
 ﻿// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Content;
-using PrimalEditor.Utilities;
-using System.ComponentModel;
-using System.Numerics;
-using System.Windows;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows.Controls;
-using System.Windows.Input;
+using System.Windows.Data;
 
 namespace PrimalEditor.Editors;
+
+class TextureToIBLConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is ICollection<AssetInfo> info)
+        {
+            return info.Where(static x => x.Type == AssetType.Texture && (x.AssetFlags & (long)TextureFlags.IsCubeMap) != 0);
+        }
+        return null;
+    }
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotImplementedException();
+}
 
 /// <summary>
 /// Interaction logic for GeometryEditorView.xaml
 /// </summary>
 partial class GeometryEditorView : UserControl
 {
-    private Window _window;
     public GeometryEditorView()
     {
         InitializeComponent();
-
-        Loaded += (s, e) =>
-        {
-            if (DataContext is GeometryEditor editor)
-            {
-                editor.GeometryChanged += (_, id) =>
-                {
-                    sv.RenderSurfaceControl.UseLightSet(editor.LightSetKey);
-                    sv.RenderSurfaceControl.SetComponentIds(ID.IsValid(id) ? [id] : []);
-
-                    var p = editor.MeshRenderer?.CameraTarget ?? new();
-                    var pos = new Vector3((float)p.X, (float)p.Y, (float)p.Z);
-                    sv.RenderSurfaceControl.Focus();
-                    sv.RenderSurfaceControl.FocusPosition(pos);
-                };
-            }
-
-            sv.RenderSurfaceControl.IsXZLocked = true;
-
-            _window = Window.GetWindow(this);
-            _window.Closing += OnWindowClosing;
-        };
-
-        Unloaded += (s, e) =>
-        {
-            _window?.Closing -= OnWindowClosing;
-            _window = null;
-        };
-    }
-
-    private void OnWindowClosing(object sender, CancelEventArgs e)
-    {
-        (DataContext as GeometryEditor)?.Unload();
-        DataContext = null;
-    }
-
-    private void OnRenderSurfaceView_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.F)
-        {
-            var pos = (DataContext as GeometryEditor)?.MeshRenderer?.CameraTarget ?? new();
-            sv.RenderSurfaceControl.FocusPosition(new Vector3((float)pos.X, (float)pos.Y, (float)pos.Z));
-        }
     }
 
     private void OnAmbientLight_ComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

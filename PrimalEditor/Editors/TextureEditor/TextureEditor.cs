@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Content;
 using PrimalEditor.DllWrappers;
+using PrimalEditor.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,6 +31,8 @@ class TextureEditor : ViewModelBase, IAssetEditor
 {
     private readonly List<List<List<BitmapSource>>> _sliceBitmaps = [];
     private SliceArray3D _slices;
+    private Guid _assetGuid;
+    private bool _canSaveChanges;
 
     public ICommand SetAllChannelsCommand { get; init; }
     public ICommand SetChannelCommand { get; init; }
@@ -45,25 +48,11 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(State));
+                OnPropertyChanged();
             }
         }
     }
 
-    private Guid _assetGuid;
-
-    public bool CanSaveChanges
-    {
-        get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(CanSaveChanges));
-            }
-        }
-    }
 
     private bool _isRedChannelSelected = true;
     public bool IsRedChannelSelected
@@ -74,7 +63,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isRedChannelSelected != value)
             {
                 _isRedChannelSelected = value;
-                OnPropertyChanged(nameof(IsRedChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -89,7 +78,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isGreenChannelSelected != value)
             {
                 _isGreenChannelSelected = value;
-                OnPropertyChanged(nameof(IsGreenChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -104,7 +93,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isBlueChannelSelected != value)
             {
                 _isBlueChannelSelected = value;
-                OnPropertyChanged(nameof(IsBlueChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -119,7 +108,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_isAlphaChannelSelected != value)
             {
                 _isAlphaChannelSelected = value;
-                OnPropertyChanged(nameof(IsAlphaChannelSelected));
+                OnPropertyChanged();
                 SetImageChannels();
             }
         }
@@ -149,7 +138,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
                 {
                     IAssetImportSettings.CopyImportSettings(field.ImportSettings, ImportSettings);
                 }
-                OnPropertyChanged(nameof(Texture));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -172,7 +161,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ArrayIndex));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -189,7 +178,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             {
                 field = value;
                 DepthIndex = _depthIndex;
-                OnPropertyChanged(nameof(MipIndex));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(MaxDepthIndex));
                 SetSelectedBitmap();
                 SetImageChannels();
@@ -207,7 +196,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_depthIndex != value)
             {
                 _depthIndex = value;
-                OnPropertyChanged(nameof(DepthIndex));
+                OnPropertyChanged();
                 SetSelectedBitmap();
                 SetImageChannels();
             }
@@ -223,7 +212,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (_cubeMap != value)
             {
                 _cubeMap = value;
-                OnPropertyChanged(nameof(CubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -236,14 +225,14 @@ class TextureEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ViewAsCubeMap));
+                OnPropertyChanged();
             }
         }
     } = true;
 
     public BitmapSource SelectedSliceBitmap => _sliceBitmaps.ElementAtOrDefault(ArrayIndex)?.ElementAtOrDefault(MipIndex)?.ElementAtOrDefault(DepthIndex);
     public Slice SelectedSlice => Texture?.Slices?.ElementAtOrDefault(ArrayIndex)?.ElementAtOrDefault(MipIndex)?.ElementAtOrDefault(DepthIndex);
-    public long DataSize => Texture?.Slices?.Sum(x => x.Sum(y => y.Sum(z => z.RawContent.LongLength))) ?? 0;
+    public long DataSize => Texture?.Slices?.Sum(static x => x.Sum(static y => y.Sum(static z => z.RawContent.LongLength))) ?? 0;
 
     private void SetCubeMap()
     {
@@ -342,24 +331,20 @@ class TextureEditor : ViewModelBase, IAssetEditor
     {
         try
         {
+            Debug.Assert(info != null && File.Exists(info.FullPath));
             _assetGuid = info.Guid;
             Texture = null;
-            Debug.Assert(info != null && File.Exists(info.FullPath));
             var texture = new Texture();
             State = AssetEditorState.Loading;
 
-            await Task.Run(() =>
-            {
-                texture.Load(info.FullPath);
-            });
-
+            await Task.Run(() => texture.Load(info.FullPath));
             await SetMipmaps(texture);
             Texture = texture;
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Debug.WriteLine($"Failed to set texture for use in texture editor. File: {info.FullPath}");
+            Logger.Log(MessageType.Error, $"Failed to set texture for use in texture editor. File: {info.FullPath}\n{ex.Message}");
             Texture = new();
         }
         finally { State = AssetEditorState.Done; }
@@ -378,7 +363,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Debug.WriteLine($"Failed to load mipmaps from {texture.FileName}");
+            Logger.Log(MessageType.Error, $"Failed to load mipmaps from {texture.FileName}\n{ex.Message}");
         }
     }
 
@@ -408,7 +393,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
         OnPropertyChanged(nameof(MaxDepthIndex));
     }
 
-    private async Task OnReimportCommand(object obj)
+    private async Task OnReimportCommand(object _)
     {
         if (Texture == null) return;
 
@@ -427,7 +412,8 @@ class TextureEditor : ViewModelBase, IAssetEditor
             await SetMipmaps(Texture);
             SetSelectedBitmap();
             SetImageChannels();
-            CanSaveChanges = true;
+            _canSaveChanges = true;
+            CommandManager.InvalidateRequerySuggested();
         }
         else
         {
@@ -437,13 +423,13 @@ class TextureEditor : ViewModelBase, IAssetEditor
         State = AssetEditorState.Done;
     }
 
-    private async Task OnSaveCommand(object obj)
+    private async Task OnSaveCommand(object _)
     {
-        if (!CanSaveChanges || Texture == null) return;
+        if (!_canSaveChanges || Texture == null) return;
 
         State = AssetEditorState.Saving;
-        CanSaveChanges = false;
         await Task.Run(Texture.SaveAsset);
+        _canSaveChanges = false;
         State = AssetEditorState.Done;
     }
 
@@ -452,7 +438,7 @@ class TextureEditor : ViewModelBase, IAssetEditor
         SetAllChannelsCommand = new RelayCommand<string>(OnSetAllChannelsCommand);
         SetChannelCommand = new RelayCommand<string>(OnSetChannelCommand);
         RegenerateBitmapsCommand = new RelayCommand<bool>(OnRegenerateBitmapsCommand);
-        ReimportCommand = new RelayCommand<object>(async x => await OnReimportCommand(x));
-        SaveCommand = new RelayCommand<object>(async x => await OnSaveCommand(x));
+        ReimportCommand = new RelayCommand<object>(async x => await OnReimportCommand(x), (x) => Texture != null);
+        SaveCommand = new RelayCommand<object>(async x => await OnSaveCommand(x), (x) => _canSaveChanges && Texture != null);
     }
 }

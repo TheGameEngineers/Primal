@@ -31,7 +31,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsHighlighted));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Diffuse));
             }
         }
@@ -45,7 +45,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsIsolated));
+                OnPropertyChanged();
             }
         }
     }
@@ -58,7 +58,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Specular));
+                OnPropertyChanged();
             }
         }
     } = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#ff111111"));
@@ -71,7 +71,7 @@ class MeshRendererVertexData : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Diffuse));
+                OnPropertyChanged();
             }
         }
     } = Brushes.White;
@@ -101,7 +101,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CameraDirection));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, -10);
@@ -116,7 +116,7 @@ class MeshRenderer : ViewModelBase
                 field = value;
                 CameraDirection = new Vector3D(-value.X, -value.Y, -value.Z);
                 OnPropertyChanged(nameof(OffsetCameraPosition));
-                OnPropertyChanged(nameof(CameraPosition));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, 10);
@@ -130,7 +130,7 @@ class MeshRenderer : ViewModelBase
             {
                 field = value;
                 OnPropertyChanged(nameof(OffsetCameraPosition));
-                OnPropertyChanged(nameof(CameraTarget));
+                OnPropertyChanged();
             }
         }
     } = new(0, 0, 0);
@@ -146,7 +146,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(KeyLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ffaeaeae");
@@ -159,7 +159,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(SkyLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff111b30");
@@ -172,7 +172,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GroundLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff3f2f1e");
@@ -185,7 +185,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AmbientLight));
+                OnPropertyChanged();
             }
         }
     } = (Color)ColorConverter.ConvertFromString("#ff3b3b3b");
@@ -198,7 +198,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -211,7 +211,7 @@ class MeshRenderer : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(VertexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -224,13 +224,14 @@ class MeshRenderer : ViewModelBase
         double minX, minY, minZ; minX = minY = minZ = double.MaxValue;
         double maxX, maxY, maxZ; maxX = maxY = maxZ = double.MinValue;
         Vector3D avgNormal = new();
+        var normalCount = 0;
         // This is to unpack the packed normals:
         var intervals = 2.0f / ((1 << 16) - 1);
 
-        lodInfo ??= new() { Meshes = [.. lod.Meshes.Select(m => new MeshInfo() { Name = m.Name })] };
-        var lodData = lod.Meshes.Zip(lodInfo.Meshes, (Mesh, Info) => (Mesh, Info));
-        IndexCount = _totalIndexCount = lodData.Sum(item => item.Mesh.IndexCount);
-        VertexCount = _totalVertexCount = lodData.Sum(item => item.Mesh.VertexCount);
+        lodInfo ??= new() { Meshes = [.. lod.Meshes.Select(static m => new MeshInfo() { Name = m.Name })] };
+        var lodData = lod.Meshes.Zip(lodInfo.Meshes, static (Mesh, Info) => (Mesh, Info));
+        IndexCount = _totalIndexCount = lodData.Sum(static item => item.Mesh.IndexCount);
+        VertexCount = _totalVertexCount = lodData.Sum(static item => item.Mesh.VertexCount);
 
         foreach (var item in lodData)
         {
@@ -270,6 +271,7 @@ class MeshRenderer : ViewModelBase
                         normal.Normalize();
                         vertexData.Normals.Add(normal);
                         avgNormal += normal;
+                        ++normalCount;
 
                         // Read UVs
                         if (mesh.ElementsType.HasFlag(ElementsType.StaticNormalTexture))
@@ -326,19 +328,23 @@ class MeshRenderer : ViewModelBase
             var width = maxX - minX;
             var height = maxY - minY;
             var depth = maxZ - minZ;
-            var radius = new Vector3D(height, width, depth).Length * 1.2;
-            if (avgNormal.Length > 0.1)
-            {
-                avgNormal.Normalize();
-                avgNormal *= radius;
-                CameraPosition = new Point3D(avgNormal.X, avgNormal.Y, avgNormal.Z);
-            }
-            else
-            {
-                CameraPosition = new Point3D(width, height * 0.5, radius);
-            }
-
             CameraTarget = new Point3D(minX + width * 0.5, minY + height * 0.5, minZ + depth * 0.5);
+
+            var cameraDirection = avgNormal;
+            if (normalCount == 0 || cameraDirection.Length <= normalCount * 0.1 ||
+                Math.Abs(cameraDirection.Y) >= cameraDirection.Length * 0.95)
+            {
+                cameraDirection = new Vector3D(1, 0.5, 1);
+            }
+            cameraDirection.Normalize();
+
+            // Fit the bounding sphere within the viewport's 45-degree vertical field of view.
+            var boundsRadius = new Vector3D(width, height, depth).Length * 0.5;
+            var cameraDistance = Math.Max(boundsRadius, 0.01) * 1.1 / Math.Sin(Math.PI / 8);
+            CameraPosition = new Point3D(
+                cameraDirection.X * cameraDistance,
+                cameraDirection.Y * cameraDistance,
+                cameraDirection.Z * cameraDistance);
         }
     }
 
@@ -351,7 +357,7 @@ class MeshRenderer : ViewModelBase
                 VertexCount = vertextData.Positions.Count;
                 IndexCount = vertextData.Indices.Count;
             }
-            else if (Meshes.All(m => !m.IsIsolated))
+            else if (Meshes.All(static m => !m.IsIsolated))
             {
                 VertexCount = _totalVertexCount;
                 IndexCount = _totalIndexCount;
@@ -362,6 +368,7 @@ class MeshRenderer : ViewModelBase
 
 class GeometryEditor : ViewModelBase, IAssetEditor
 {
+    private static int _lightSetCounter;
     private readonly GameEntity _entity;
     public Components.AmbientLight AmbientLight { get; }
 
@@ -377,7 +384,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(State));
+                OnPropertyChanged();
             }
         }
     }
@@ -394,7 +401,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Geometry));
+                OnPropertyChanged();
             }
         }
     }
@@ -407,7 +414,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryMetadata));
+                OnPropertyChanged();
             }
         }
     }
@@ -421,7 +428,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MeshRenderer));
+                OnPropertyChanged();
                 var lods = Geometry.GetLODGroup().LODs;
                 MaxLODIndex = (lods.Count > 0) ? lods.Count - 1 : 0;
                 OnPropertyChanged(nameof(MaxLODIndex));
@@ -446,7 +453,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AutoLOD));
+                OnPropertyChanged();
             }
         }
     } = true;
@@ -463,7 +470,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LODIndex));
+                OnPropertyChanged();
                 MeshRenderer = new MeshRenderer(lods[value], GeometryMetadata.LODs[LODIndex], MeshRenderer);
             }
         }
@@ -503,13 +510,13 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             entity.GetComponent<Components.Geometry>() is Components.Geometry selectedGeometry &&
             selectedGeometry.GeometryGuid == info.Guid)
         {
-            materials = [.. selectedGeometry.MaterialsList.Select(mtl => mtl.Clone())];
+            materials = [.. selectedGeometry.MaterialsList.Select(static mtl => mtl.Clone())];
         }
         else if (Project.Current.ActiveScene.GameEntities
-            .Select(e => e.GetComponent<Components.Geometry>())
+            .Select(static e => e.GetComponent<Components.Geometry>())
             .FirstOrDefault(g => g?.GeometryGuid == info.Guid) is Components.Geometry someGeometry)
         {
-            materials = [.. someGeometry.MaterialsList.Select(mtl => mtl.Clone())];
+            materials = [.. someGeometry.MaterialsList.Select(static mtl => mtl.Clone())];
         }
 
         if (materials.Count > 0)
@@ -518,9 +525,23 @@ class GeometryEditor : ViewModelBase, IAssetEditor
         }
 
         var componentId = _entity.GetComponent<Components.Geometry>().GetComponentId();
-        LightSetKey = LightSet.AddLightSet(info.Guid.ToString(), false);
-        AmbientLight.LightSetKey = info.Guid.ToString();
+        var keyString = $"{info.Guid}{_lightSetCounter++}";
+        LightSetKey = LightSet.AddLightSet(keyString, false);
+        AmbientLight.LightSetKey = keyString;
         GeometryChanged?.Invoke(this, componentId);
+    }
+
+    public bool ReleaseGeometryComponentForReload(Guid guid)
+    {
+        if (_assetGuid != guid || !_entity.IsActive) return false;
+
+        GeometryChanged?.Invoke(this, ID.INVALID_ID);
+        if (_entity.GetComponent<Components.Geometry>() is Components.Geometry geometry)
+        {
+            _entity.RemoveComponent(geometry);
+        }
+
+        return true;
     }
 
     public bool CheckAssetGuid(Guid guid) => _assetGuid == guid;
@@ -533,7 +554,7 @@ class GeometryEditor : ViewModelBase, IAssetEditor
             _assetGuid = asset.Guid;
             Geometry = geometry;
             GeometryMetadata = Project.Current.ActiveScene.GameEntities
-                .Select(e => e.GetComponent<Components.Geometry>())
+                .Select(static e => e.GetComponent<Components.Geometry>())
                 .FirstOrDefault(g => g?.GeometryGuid == _assetGuid)?.Metadata ?? geometry.GetMetadata();
             var numLods = geometry.GetLODGroup().LODs.Count;
             if (LODIndex >= numLods)
@@ -551,22 +572,21 @@ class GeometryEditor : ViewModelBase, IAssetEditor
     {
         try
         {
-            _assetGuid = info.Guid;
             Debug.Assert(info != null && File.Exists(info.FullPath));
+            _assetGuid = info.Guid;
             var geometry = new Content.Geometry();
-            await Task.Run(() =>
-            {
-                geometry.Load(info.FullPath);
-            });
+            State = AssetEditorState.Loading;
 
+            await Task.Run(() => geometry.Load(info.FullPath));
             SetAsset(geometry);
             SetGeometryComponent(info);
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Debug.WriteLine($"Failed to set geometry for use in geometry editor. File: {info.FullPath}");
+            Logger.Log(MessageType.Error, $"Failed to set geometry for use in geometry editor. File: {info.FullPath}\n{ex.Message}");
         }
+        finally { State = AssetEditorState.Done; }
     }
 
     public void Unload()
@@ -579,7 +599,8 @@ class GeometryEditor : ViewModelBase, IAssetEditor
     public GeometryEditor()
     {
         _entity = new(Project.Current.ActiveScene) { IsActive = true, IsEnabled = true };
-        LightSet.AddLightSet(nameof(GeometryEditor), false);
-        AmbientLight = new(Project.Current.ActiveScene, nameof(GeometryEditor)) { IsActive = true, IsEnabled = true };
+        var lightSetKey = $"{nameof(GeometryEditor)}{_lightSetCounter++}";
+        LightSet.AddLightSet(lightSetKey, false);
+        AmbientLight = new(Project.Current.ActiveScene, lightSetKey) { IsActive = true, IsEnabled = true };
     }
 }

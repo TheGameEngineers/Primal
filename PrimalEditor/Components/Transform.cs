@@ -30,7 +30,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_position != value)
             {
                 _position = value;
-                OnPropertyChanged(nameof(Position));
+                OnPropertyChanged();
             }
         }
     }
@@ -45,7 +45,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_rotation != value)
             {
                 _rotation = value;
-                OnPropertyChanged(nameof(Rotation));
+                OnPropertyChanged();
             }
         }
     }
@@ -60,7 +60,7 @@ class Transform(GameEntity owner) : Component(owner)
             if (_scale != value)
             {
                 _scale = value;
-                OnPropertyChanged(nameof(Scale));
+                OnPropertyChanged();
             }
         }
     }
@@ -125,7 +125,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (_isLocalRotation != value)
             {
                 _isLocalRotation = value;
-                OnPropertyChanged(nameof(IsLocalRotation));
+                OnPropertyChanged();
             }
         }
     }
@@ -139,7 +139,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (_isUniformScale != value)
             {
                 _isUniformScale = value;
-                OnPropertyChanged(nameof(IsUniformScale));
+                OnPropertyChanged();
             }
         }
     }
@@ -155,7 +155,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.X.IsTheSameAs(value))
             {
                 _localPos.X = value;
-                OnPropertyChanged(nameof(LocalPosX));
+                OnPropertyChanged();
             }
         }
     }
@@ -168,7 +168,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.Y.IsTheSameAs(value))
             {
                 _localPos.Y = value;
-                OnPropertyChanged(nameof(LocalPosY));
+                OnPropertyChanged();
             }
         }
     }
@@ -181,7 +181,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_localPos.Z.IsTheSameAs(value))
             {
                 _localPos.Z = value;
-                OnPropertyChanged(nameof(LocalPosZ));
+                OnPropertyChanged();
             }
         }
     }
@@ -197,7 +197,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.X.IsTheSameAs(value))
             {
                 _rotOffset.X = value;
-                OnPropertyChanged(nameof(RotOffsetX));
+                OnPropertyChanged();
             }
         }
     }
@@ -210,7 +210,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.Y.IsTheSameAs(value))
             {
                 _rotOffset.Y = value;
-                OnPropertyChanged(nameof(RotOffsetY));
+                OnPropertyChanged();
             }
         }
     }
@@ -223,7 +223,7 @@ sealed class MSTransform : MSComponent<Transform>
             if (!_rotOffset.Z.IsTheSameAs(value))
             {
                 _rotOffset.Z = value;
-                OnPropertyChanged(nameof(RotOffsetZ));
+                OnPropertyChanged();
             }
         }
     }
@@ -254,7 +254,7 @@ sealed class MSTransform : MSComponent<Transform>
     protected override bool UpdateComponents(string propertyName)
     {
         var count = SelectedComponents.Count;
-        var componentIds = SelectedComponents.Select(c => c.Owner.EntityId).ToArray();
+        var componentIds = SelectedComponents.Select(static c => c.Owner.EntityId).ToArray();
         Debug.Assert(count == componentIds.Length);
         float[] x = new float[count], y = new float[count], z = new float[count];
         var index = 0;
@@ -345,17 +345,17 @@ sealed class MSTransform : MSComponent<Transform>
             return true;
         }
 
-        PosX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Position.X));
-        PosY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Position.Y));
-        PosZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Position.Z));
+        PosX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Position.X));
+        PosY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Position.Y));
+        PosZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Position.Z));
 
-        RotX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Rotation.X));
-        RotY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Rotation.Y));
-        RotZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Rotation.Z));
+        RotX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Rotation.X));
+        RotY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Rotation.Y));
+        RotZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Rotation.Z));
 
-        ScaleX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Scale.X));
-        ScaleY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Scale.Y));
-        ScaleZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(x => x.Scale.Z));
+        ScaleX = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Scale.X));
+        ScaleY = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Scale.Y));
+        ScaleZ = MSEntity.GetMixedValue(SelectedComponents, new Func<Transform, float>(static x => x.Scale.Z));
 
         return true;
     }
@@ -363,7 +363,7 @@ sealed class MSTransform : MSComponent<Transform>
     public override void UpdateEngine()
     {
         var count = SelectedComponents.Count;
-        var componentIds = SelectedComponents.Select(c => c.Owner.EntityId).ToArray();
+        var componentIds = SelectedComponents.Select(static c => c.Owner.EntityId).ToArray();
         Debug.Assert(count == componentIds.Length);
         float[] px = new float[count], py = new float[count], pz = new float[count];
         float[] rx = new float[count], ry = new float[count], rz = new float[count];

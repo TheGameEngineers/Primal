@@ -17,13 +17,17 @@ static class AssetRegistry
     private static readonly Dictionary<string, AssetInfo> _assetsFileDictionary = [];
     private static readonly Dictionary<Guid, AssetInfo> _assetsGuidDictionary = [];
     private static readonly ObservableCollection<AssetInfo> _assets = [];
-    private static readonly ObservableCollection<AssetInfo> _textures = [];
+    private static readonly ObservableCollection<AssetInfo> _animations = [];
     private static readonly ObservableCollection<AssetInfo> _meshes = [];
+    private static readonly ObservableCollection<AssetInfo> _skeletons = [];
+    private static readonly ObservableCollection<AssetInfo> _textures = [];
     private static string _cachePath = string.Empty;
 
     public static ReadOnlyObservableCollection<AssetInfo> Assets { get; } = new(_assets);
-    public static ReadOnlyObservableCollection<AssetInfo> Textures { get; } = new(_textures);
+    public static ReadOnlyObservableCollection<AssetInfo> Animations { get; } = new(_animations);
     public static ReadOnlyObservableCollection<AssetInfo> Meshes { get; } = new(_meshes);
+    public static ReadOnlyObservableCollection<AssetInfo> Skeletons { get; } = new(_skeletons);
+    public static ReadOnlyObservableCollection<AssetInfo> Textures { get; } = new(_textures);
 
     private static void RegisterAllAssets(string path)
     {
@@ -43,17 +47,21 @@ static class AssetRegistry
 
     private static void OnAssetsChanged()
     {
-        _textures.Clear();
+        _animations.Clear();
         _meshes.Clear();
+        _skeletons.Clear();
+        _textures.Clear();
+
         foreach (var asset in _assets)
         {
-            if (asset.Type == AssetType.Texture)
+            switch (asset.Type)
             {
-                _textures.Add(asset);
-            }
-            else if (asset.Type == AssetType.Mesh)
-            {
-                _meshes.Add(asset);
+                case AssetType.Animation: _animations.Add(asset); break;
+                case AssetType.Audio: break;
+                case AssetType.Material: break;
+                case AssetType.Mesh: _meshes.Add(asset); break;
+                case AssetType.Skeleton: _skeletons.Add(asset); break;
+                case AssetType.Texture: _textures.Add(asset); break;
             }
         }
     }
@@ -68,8 +76,7 @@ static class AssetRegistry
 
             if (isNew || _assetsFileDictionary[file].RegisterTime.IsOlder(fileInfo.LastWriteTime))
             {
-                info ??= Asset.GetAssetInfo(file);
-                Debug.Assert(info != null);
+                info ??= Asset.GetAssetInfo(file) ?? throw new InvalidOperationException("Failed to get asset info.");
                 info.RegisterTime = DateTime.Now;
 
                 // Handle the case when the same asset file was imported using a different guid.
@@ -144,6 +151,7 @@ static class AssetRegistry
                     info.Guid = new(reader.ReadString());
                     var hashSize = reader.ReadInt32();
                     info.Hash = (hashSize > 0) ? reader.ReadBytes(hashSize) : null;
+                    info.AssetFlags = reader.ReadInt64();
 
                     var fileInfo = new FileInfo(info.FullPath);
 
@@ -159,7 +167,7 @@ static class AssetRegistry
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Warning, "Failed to read Asset Registry cache file.");
+            Logger.Log(MessageType.Warning, $"Failed to read Asset Registry cache file: {ex.Message}");
         }
         finally
         {
@@ -194,13 +202,14 @@ static class AssetRegistry
                 {
                     writer.Write(info.Hash);
                 }
+                writer.Write(info.AssetFlags);
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Warning, "Failed to write Asset Registry cache file.");
-            File.Delete(_cachePath); // If saving fails, delete the cache file to avoid using curropted version.
+            Logger.Log(MessageType.Warning, $"Failed to write Asset Registry cache file: {ex.Message}");
+            File.Delete(_cachePath); // If saving fails, delete the cache file to avoid using corrupted version.
         }
     }
 
@@ -215,9 +224,14 @@ static class AssetRegistry
             else if (File.Exists(e.FullPath))
             {
                 RegisterAsset(e.FullPath);
+
+                if (_assetsFileDictionary.TryGetValue(e.FullPath, out var info))
+                {
+                    UploadedAsset.SwapAsset(info);
+                }
             }
 
-            _assets.Where(x => !File.Exists(x.FullPath)).ToList().ForEach(x => UnregisterAsset(x.FullPath));
+            _assets.Where(static x => !File.Exists(x.FullPath)).ToList().ForEach(static x => UnregisterAsset(x.FullPath));
             OnAssetsChanged();
         }
     }
@@ -235,7 +249,7 @@ static class AssetRegistry
         lock (_lock)
         {
             RegisterAllAssets(contentFolder);
-            DefaultAssets.DefaultAssetsList.ForEach(x => RegisterAsset(x.FullPath, x));
+            DefaultAssets.DefaultAssetsList.ForEach(static x => RegisterAsset(x.FullPath, x));
         }
 
 

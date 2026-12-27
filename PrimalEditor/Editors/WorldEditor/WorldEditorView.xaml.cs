@@ -7,6 +7,7 @@ using PrimalEditor.GameDev;
 using PrimalEditor.GameProject;
 using PrimalEditor.Utilities;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
@@ -49,7 +50,7 @@ partial class WorldEditorView : UserControl
         InitializeComponent();
         Application.Current.Activated += OnRequestStop;
         Application.Current.Deactivated += OnRequestStop;
-        Application.Current.MainWindow.StateChanged += OnRequestStop;
+        Application.Current.MainWindow?.StateChanged += OnRequestStop;
 
         Project.SceneUpdated += OnSceneUpdated;
         DataContextChanged += OnWorldEditorDataContextChanged;
@@ -67,7 +68,7 @@ partial class WorldEditorView : UserControl
         }
     }
 
-    // NOTE: OnRenderFrame is run on RenderSurfaceHost's render thread.
+    // NOTE: OnRenderFrame runs on RenderSurfaceHost's render thread.
     //       Don't access any UI owned data in here.
     private void OnRenderFrame(object sender, RenderFrameEventArgs e)
     {
@@ -81,7 +82,7 @@ partial class WorldEditorView : UserControl
             {
                 try
                 {
-                    if ((_isPlaying || _isRunning) && !_isPaused)
+                    if (_isPlaying || (_isRunning && !_isPaused))
                     {
                         e.CameraId = _activeCameraId;
                         EngineAPI.UpdateScripts(e.DeltaTime);
@@ -115,9 +116,129 @@ partial class WorldEditorView : UserControl
             }
 
             lightSetComboBox.SelectedIndex = index;
+
+            ContentWatcher.ContentModified += OnContentModified;
+        }
+        else
+        {
+            ContentWatcher.ContentModified -= OnContentModified;
         }
 
         Focus();
+    }
+    
+    private static List<GeometryEditor> GetOpenGeometryEditors(Guid guid)
+    {
+        List<GeometryEditor> editors = [];
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window.Content is not FrameworkElement content) continue;
+
+            switch (content.DataContext)
+            {
+                case GeometryEditor geometryEditor:
+                    editors.Add(geometryEditor);
+                    break;
+                case SkeletonEditor skeletonEditor:
+                    editors.Add(skeletonEditor.GeometryEditor);
+                    break;
+                case AnimationEditor animationEditor:
+                    editors.Add(animationEditor.SkeletonEditor.GeometryEditor);
+                    break;
+            }
+        }
+
+        return [.. editors.Where(editor => editor.CheckAssetGuid(guid)).Distinct()];
+    }
+
+    /// <summary>
+    /// Updates geometry components that reference a modified or deleted mesh asset. Compatible
+    /// re-imports are handled by the engine's mesh swap; this rebuilds components when the mesh
+    /// layout changes or the asset is deleted, preserving their materials and using the default
+    /// geometry for deleted assets.
+    /// </summary>
+    private async void OnContentModified(object sender, ContentModifiedEventArgs e)
+    {
+        var assetInfo = Asset.TryGetAssetInfo(e.FullPath);
+        if (assetInfo is not null && assetInfo.Type != AssetType.Mesh) return;
+
+        var scene = Project.Current?.ActiveScene;
+        if (scene is null) return;
+
+        var geometryEditors = assetInfo is null ? [] : GetOpenGeometryEditors(assetInfo.Guid)
+            .Where(editor => editor.ReleaseGeometryComponentForReload(assetInfo.Guid))
+            .ToList();
+
+        static bool IsGeometryAffected(Components.Geometry component, AssetInfo assetInfo, string fullPath)
+        {
+            if (!ID.IsValid(component.ContentId)) return false;
+            if (assetInfo is null) return component.FullPath == fullPath;
+            if (component.FullPath != fullPath && component.GeometryGuid != assetInfo.Guid) return false;
+
+            return component.RequiresReload || component.GeometryGuid != assetInfo.Guid;
+        }
+
+        try
+        {
+            var geometryComponents = scene.GameEntities
+                .Select(static entity => (Entity: entity, Component: entity.GetComponent<Components.Geometry>()))
+                .Where(x => x.Component is not null && IsGeometryAffected(x.Component, assetInfo, e.FullPath))
+                .Select(x => (x.Entity, x.Component, Index: x.Entity.Components.IndexOf(x.Component),
+                    Materials: x.Component.MaterialsList.Select(static material => material.Clone()).ToList()))
+                .ToList();
+
+            if (geometryComponents.Count == 0) return;
+
+            var pendingMaterials = geometryComponents.SelectMany(static x => x.Materials).ToHashSet();
+            List<(GameEntity Entity, bool IsEnabled)> enableList = null;
+
+            try
+            {
+                foreach (var material in geometryComponents.SelectMany(static x => x.Materials))
+                {
+                    if (!material.UploadToEngine())
+                    {
+                        Logger.Log(MessageType.Error, "Failed to retain applied materials while rebuilding geometry components.");
+                        return;
+                    }
+                }
+
+                enableList = scene.DisableAndUpdate([.. geometryComponents.Select(static x => x.Entity)]);
+                geometryComponents.ForEach(static x => x.Entity.RemoveComponent(x.Component));
+                geometryComponents.ForEach(x =>
+                {
+                    var geometry = new Components.Geometry(x.Entity, assetInfo ?? DefaultAssets.DefaultGeometry, x.Materials);
+                    if (x.Entity.AddComponent(geometry, x.Index))
+                    {
+                        pendingMaterials.ExceptWith(x.Materials);
+                    }
+                    else
+                    {
+                        Logger.Log(MessageType.Error, $"Failed to rebuild the geometry component for entity {x.Entity.Name}.");
+                    }
+                });
+            }
+            finally
+            {
+                pendingMaterials.ToList().ForEach(static material => material.UnloadFromEngine());
+                if (enableList is not null)
+                {
+                    scene.EnableAndUpdate(enableList);
+                }
+                MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>()?.Refresh();
+                MSEntity.Refresh();
+            }
+        }
+        finally
+        {
+            if (assetInfo is not null)
+            {
+                foreach (var geometryEditor in geometryEditors)
+                {
+                    await geometryEditor.SetAsset(assetInfo);
+                }
+            }
+        }
     }
 
     private void OnSceneUpdated(object sender, EventArgs e)
@@ -138,9 +259,11 @@ partial class WorldEditorView : UserControl
     {
         lock (Project.LockScriptUpdates)
         {
+            var wasPlaying = _isPlaying;
             _isPlaying = (sender as ToggleButton).IsChecked == true;
             if (_isPlaying)
             {
+                Project.WarnIfNoScriptsToRun();
                 if (!_isRunning) EngineAPI.BeginPlayAll();
                 if (DataContext is Project { ActiveScene: Scene scene })
                 {
@@ -153,8 +276,6 @@ partial class WorldEditorView : UserControl
                 }
                 KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.None);
                 sv1.RenderSurfaceControl.FocusHost(true);
-                pauseToggleButton.IsChecked = false;
-                OnPause_ToggleButton_Click(pauseToggleButton, e);
             }
             else
             {
@@ -162,7 +283,8 @@ partial class WorldEditorView : UserControl
                 sv1.RenderSurfaceControl.FocusHost(false);
                 KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Continue);
 
-                if (!_isRunning) MSEntity.RestoreEntityStates((DataContext as Project).ActiveScene.GameEntities);
+                if (!_isRunning && wasPlaying)
+                    MSEntity.RestoreEntityStates((DataContext as Project).ActiveScene.GameEntities);
             }
 
             Project.IsRunningInEditor = _isRunning || _isPlaying;
@@ -177,6 +299,7 @@ partial class WorldEditorView : UserControl
             if (_isRunning)
             {
                 Debug.Assert(!_isPlaying);
+                Project.WarnIfNoScriptsToRun();
                 EngineAPI.BeginPlayAll();
                 // Resetting the focus, will reset the mouse state by the engine.
                 // It's not pretty, but it works for now.
@@ -244,7 +367,7 @@ partial class WorldEditorView : UserControl
     private void OnContentBrowser_Loaded(object sender, RoutedEventArgs e)
         => OnContentBrowser_IsVisibleChanged(sender, default);
 
-    private void OnContentBrowser_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private void OnContentBrowser_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs _)
     {
         if ((sender as FrameworkElement).DataContext is ContentBrowser contentBrowser &&
             string.IsNullOrEmpty(contentBrowser.SelectedFolder?.Trim()))
@@ -327,7 +450,7 @@ partial class WorldEditorView : UserControl
 
     private void OnPauseCommand(object sender, ExecutedRoutedEventArgs e)
     {
-        if(_isRunning)
+        if (_isRunning)
         {
             pauseToggleButton.IsChecked = !_isPaused;
             OnPause_ToggleButton_Click(pauseToggleButton, e);

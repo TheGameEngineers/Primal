@@ -120,14 +120,14 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
                     }
                     EngineAPI.RemoveLight(LightId, LightSet.GetKey(oldKey));
                     LightId = EngineAPI.CreateLight(this);
-                    if(!string.IsNullOrEmpty(scriptName))
+                    if (!string.IsNullOrEmpty(scriptName))
                     {
                         var component = ComponentFactory.GetCreationFunction(ComponentType.Script)(this, scriptName);
                         AddComponent(component);
                     }
                     Debug.Assert(ID.IsValid(LightId));
                 }
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     } = lightSetKey;
@@ -165,7 +165,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Intensity));
+                OnPropertyChanged();
             }
         }
     } = 1f;
@@ -179,7 +179,7 @@ abstract class Light(Scene scene, LightType type, string lightSetKey) : GameEnti
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Color));
+                OnPropertyChanged();
             }
         }
     } = Colors.White;
@@ -216,7 +216,7 @@ class PointLight : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Attenuation));
+                OnPropertyChanged();
             }
         }
     } = new(1f, 0f, 0f);
@@ -230,7 +230,7 @@ class PointLight : Light
             if (!field.IsTheSameAs(value) && value > 0f)
             {
                 field = value;
-                OnPropertyChanged(nameof(Range));
+                OnPropertyChanged();
             }
         }
     } = 1f;
@@ -254,7 +254,7 @@ class Spotlight(Scene scene, string lightSetKey) : PointLight(scene, LightType.S
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Umbra));
+                OnPropertyChanged();
             }
         }
     } = 30f;
@@ -269,7 +269,7 @@ class Spotlight(Scene scene, string lightSetKey) : PointLight(scene, LightType.S
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Penumbra));
+                OnPropertyChanged();
             }
         }
     } = 60f;
@@ -292,7 +292,7 @@ class AmbientLight(Scene scene, string lightSetKey) : Light(scene, LightType.Amb
             if (value != null && field?.Guid != value.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(EnvMap));
+                OnPropertyChanged();
             }
         }
     } = Texture.DefaultSpecularIBL;
@@ -327,22 +327,24 @@ class AmbientLight(Scene scene, string lightSetKey) : Light(scene, LightType.Amb
     private bool UploadEnvMap()
     {
         Debug.Assert(EnvMap != null && EnvMap.Guid != Guid.Empty && EnvMap.Type == AssetType.Texture);
-        // TODO: implement asset flags for AssetInfo so we can determine if a texture is a cube map without having to read it.
-        var texture = new Texture(EnvMap);
-        if (texture.IsPrefilteredIBL)
+        if ((EnvMap.AssetFlags & (long)TextureFlags.IsCubeMap) != 0)
         {
-            Debug.Assert(texture.IBLPair != null);
-            var ibl1Info = EnvMap;
-            var ibl2Info = texture.IBLPair.GetAssetInfo();
-            var ibl1 = UploadedAsset.AddToScene(ibl1Info, texture);
-            var ibl2 = UploadedAsset.AddToScene(ibl2Info, texture.IBLPair);
-            _uploadedSpecularIBL = texture.IsSpecularIBL ? ibl1 : ibl2;
-            _uploadedDiffuseIBL = texture.IsDiffuseIBL ? ibl1 : ibl2;
-            //Use the asset info of specular component, because it has better icon.
-            if (texture.IsDiffuseIBL) EnvMap = ibl2Info;
-            Debug.Assert(_uploadedDiffuseIBL != _uploadedSpecularIBL);
+            var texture = new Texture(EnvMap);
+            if (texture.IsPrefilteredIBL)
+            {
+                Debug.Assert(texture.IBLPair != null);
+                var ibl1Info = EnvMap;
+                var ibl2Info = texture.IBLPair.GetAssetInfo();
+                var ibl1 = UploadedAsset.AddToScene(ibl1Info, texture);
+                var ibl2 = UploadedAsset.AddToScene(ibl2Info, texture.IBLPair);
+                _uploadedSpecularIBL = texture.IsSpecularIBL ? ibl1 : ibl2;
+                _uploadedDiffuseIBL = texture.IsDiffuseIBL ? ibl1 : ibl2;
+                //Use the asset info of specular component, because it has better icon.
+                if (texture.IsDiffuseIBL) EnvMap = ibl2Info;
+                Debug.Assert(_uploadedDiffuseIBL != _uploadedSpecularIBL);
 
-            return true;
+                return true;
+            }
         }
 
         Logger.Log(MessageType.Warning, $"Texture {EnvMap.FileName} is not an environment map and cannot be used for the ambient light.");
@@ -425,7 +427,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightSetKey));
+                OnPropertyChanged();
             }
         }
     }
@@ -438,7 +440,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(LightType));
+                OnPropertyChanged();
             }
         }
     }
@@ -451,7 +453,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Intensity));
+                OnPropertyChanged();
             }
         }
     }
@@ -464,7 +466,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorR));
+                OnPropertyChanged();
             }
         }
     }
@@ -477,7 +479,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorG));
+                OnPropertyChanged();
             }
         }
     }
@@ -490,7 +492,7 @@ abstract class MSLight<T> : MSEntity where T : Light
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ColorB));
+                OnPropertyChanged();
             }
         }
     }
@@ -498,8 +500,8 @@ abstract class MSLight<T> : MSEntity where T : Light
     protected override bool UpdateGameEntities(string propertyName)
     {
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
         var index = 0;
 
         //NOTE: IsEnabled is handled in GameEntityView because of heterogenous selections.
@@ -559,12 +561,12 @@ abstract class MSLight<T> : MSEntity where T : Light
         }
         else
         {
-            LightSetKey = GetMixedValue(SelectedLights, new Func<Light, string>(x => x.LightSetKey));
-            Intensity = GetMixedValue(SelectedLights, new Func<Light, float>(x => x.Intensity));
-            ColorR = GetMixedValue(SelectedLights, new Func<Light, float>(x => x.Color.ScR));
-            ColorG = GetMixedValue(SelectedLights, new Func<Light, float>(x => x.Color.ScG));
-            ColorB = GetMixedValue(SelectedLights, new Func<Light, float>(x => x.Color.ScB));
-            LightType = (LightType?)GetMixedValue(SelectedLights, new Func<Light, int>(x => (int)x.Type));
+            LightSetKey = GetMixedValue(SelectedLights, new Func<Light, string>(static x => x.LightSetKey));
+            Intensity = GetMixedValue(SelectedLights, new Func<Light, float>(static x => x.Intensity));
+            ColorR = GetMixedValue(SelectedLights, new Func<Light, float>(static x => x.Color.ScR));
+            ColorG = GetMixedValue(SelectedLights, new Func<Light, float>(static x => x.Color.ScG));
+            ColorB = GetMixedValue(SelectedLights, new Func<Light, float>(static x => x.Color.ScB));
+            LightType = (LightType?)GetMixedValue(SelectedLights, new Func<Light, int>(static x => (int)x.Type));
         }
 
         return base.UpdateMSGameEntity();
@@ -575,9 +577,9 @@ abstract class MSLight<T> : MSEntity where T : Light
         base.UpdateEngine();
 
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
-        var intensity = SelectedLights.Select(x => x.Intensity).ToArray();
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var intensity = SelectedLights.Select(static x => x.Intensity).ToArray();
         EngineAPI.SetLightIntensity(ids, lightSetKeys, intensity, count);
 
         var index = 0;
@@ -612,7 +614,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Range));
+                OnPropertyChanged();
             }
         }
     }
@@ -625,7 +627,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationA));
+                OnPropertyChanged();
             }
         }
     }
@@ -638,7 +640,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationB));
+                OnPropertyChanged();
             }
         }
     }
@@ -651,7 +653,7 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AttenuationC));
+                OnPropertyChanged();
             }
         }
     }
@@ -659,8 +661,8 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
     protected override bool UpdateGameEntities(string propertyName)
     {
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
         var index = 0;
 
         switch (propertyName)
@@ -711,10 +713,10 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
         }
         else
         {
-            Range = GetMixedValue(SelectedLights, new Func<PointLight, float>(x => x.Range));
-            AttenuationA = GetMixedValue(SelectedLights, new Func<PointLight, float>(x => x.Attenuation.X));
-            AttenuationB = GetMixedValue(SelectedLights, new Func<PointLight, float>(x => x.Attenuation.Y));
-            AttenuationC = GetMixedValue(SelectedLights, new Func<PointLight, float>(x => x.Attenuation.Z));
+            Range = GetMixedValue(SelectedLights, new Func<PointLight, float>(static x => x.Range));
+            AttenuationA = GetMixedValue(SelectedLights, new Func<PointLight, float>(static x => x.Attenuation.X));
+            AttenuationB = GetMixedValue(SelectedLights, new Func<PointLight, float>(static x => x.Attenuation.Y));
+            AttenuationC = GetMixedValue(SelectedLights, new Func<PointLight, float>(static x => x.Attenuation.Z));
         }
 
         return base.UpdateMSGameEntity();
@@ -725,9 +727,9 @@ abstract class MSPointLight<T>(List<GameEntity> entities) : MSLight<T>(entities)
         base.UpdateEngine();
 
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
-        var range = SelectedLights.Select(x => x.Range).ToArray();        
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var range = SelectedLights.Select(static x => x.Range).ToArray();
         EngineAPI.SetLightRange(ids, lightSetKeys, range, count);
 
         var index = 0;
@@ -753,13 +755,13 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
         {
             if (value.HasValue)
             {
-                value = float.Clamp(value.Value, 0f, Penumbra ?? SelectedLights.Min(x => x.Penumbra));
+                value = float.Clamp(value.Value, 0f, Penumbra ?? SelectedLights.Min(static x => x.Penumbra));
             }
 
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Umbra));
+                OnPropertyChanged();
             }
         }
     }
@@ -771,13 +773,13 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
         {
             if (value.HasValue)
             {
-                value = float.Clamp(value.Value, Umbra ?? SelectedLights.Max(x => x.Umbra), 180f);
+                value = float.Clamp(value.Value, Umbra ?? SelectedLights.Max(static x => x.Umbra), 180f);
             }
 
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(Penumbra));
+                OnPropertyChanged();
             }
         }
     }
@@ -785,8 +787,8 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
     protected override bool UpdateGameEntities(string propertyName)
     {
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
         var index = 0;
 
         switch (propertyName)
@@ -828,8 +830,8 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
         }
         else
         {
-            Umbra = GetMixedValue(SelectedLights, new Func<Spotlight, float>(x => x.Umbra));
-            Penumbra = GetMixedValue(SelectedLights, new Func<Spotlight, float>(x => x.Penumbra));
+            Umbra = GetMixedValue(SelectedLights, new Func<Spotlight, float>(static x => x.Umbra));
+            Penumbra = GetMixedValue(SelectedLights, new Func<Spotlight, float>(static x => x.Penumbra));
         }
 
         return base.UpdateMSGameEntity();
@@ -840,8 +842,8 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
         base.UpdateEngine();
 
         var count = SelectedLights.Count;
-        var ids = SelectedLights.Select(x => x.LightId).ToArray();
-        var lightSetKeys = SelectedLights.Select(x => LightSet.GetKey(x.LightSetKey)).ToArray();
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
         var index = 0;
 
         var umbra = new float[count]; var penumbra = new float[count];
@@ -855,20 +857,78 @@ class MSSpotlight(List<GameEntity> entities) : MSPointLight<Spotlight>(entities)
 
 class MSAmbientLight(List<GameEntity> entities) : MSLight<AmbientLight>(entities)
 {
-    // NOTE: there can only be one ambient light in a scene.
     public AssetInfo EnvMap
     {
-        get => SelectedLights[0].EnvMap;
-        set
+        get;
+        private set
         {
-            SelectedLights[0].SetEnvMap(value);
-            OnPropertyChanged(nameof(EnvMap));
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
         }
+    }
+
+    public bool SetEnvMap(AssetInfo envMap)
+    {
+        Debug.Assert(envMap != null);
+        if (envMap.Guid == EnvMap?.Guid) return false;
+        var envMaps = SelectedLights.Select(static light => (light, light.EnvMap)).ToList();
+        if (SelectedLights.Any(x => !x.SetEnvMap(envMap)))
+        {
+            Logger.Log(MessageType.Warning, "Failed to set environment map for one or more selected ambient lights.");
+            envMaps.ForEach(static item => item.light.SetEnvMap(item.EnvMap));
+            return false;
+        }
+        Refresh();
+        return true;
+    }
+
+    protected override bool UpdateGameEntities(string propertyName)
+    {
+        var count = SelectedLights.Count;
+        var ids = SelectedLights.Select(static x => x.LightId).ToArray();
+        var lightSetKeys = SelectedLights.Select(static x => LightSet.GetKey(x.LightSetKey)).ToArray();
+
+        switch (propertyName)
+        {
+            case nameof(LightSetKey):
+                {
+                    if (SelectedLights.Count > 1)
+                    {
+                        Logger.Log(MessageType.Warning, "Cannot use more than one ambient light per light-set.");
+                    }
+                    else if (!SelectedLights.Any(x => x.LightSetKey == LightSetKey))
+                    {
+                        SelectedLights[0].LightSetKey = LightSetKey;
+                    }
+                    else
+                    {
+                        Logger.Log(MessageType.Warning, $"An ambient light is already in the selected light-set: {LightSetKey}");
+                        Refresh();
+                    }
+
+                    return true;
+                }
+        }
+
+        return base.UpdateGameEntities(propertyName);
     }
 
     protected override bool UpdateMSGameEntity()
     {
-        OnPropertyChanged(nameof(EnvMap));
+        if (SelectedLights.Count == 1)
+        {
+            var light = SelectedLights[0];
+            EnvMap = light.EnvMap;
+        }
+        else
+        {
+            var value = SelectedLights[0].EnvMap;
+            EnvMap = SelectedLights.Skip(1).Any(x => x.EnvMap.Guid != value.Guid) ? null : value;
+        }
+
         return base.UpdateMSGameEntity();
     }
 }

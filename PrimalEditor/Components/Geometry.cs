@@ -28,7 +28,7 @@ class MeshWithMaterial : ViewModelBase
                 Debug.Assert(ID.IsValid(value.ContentId));
                 field?.UnloadFromEngine();
                 field = value;
-                OnPropertyChanged(nameof(Material));
+                OnPropertyChanged();
             }
         }
     }
@@ -41,7 +41,7 @@ class MeshWithMaterial : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialProxy));
+                OnPropertyChanged();
             }
         }
     }
@@ -88,22 +88,40 @@ class Geometry : Component
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryWithMaterials));
+                OnPropertyChanged();
             }
         }
     }
 
-    public List<AppliedMaterial> MaterialsList => GeometryWithMaterials?.LODs?.SelectMany(x => x.Meshes, (x, m) => m.Material)?.ToList() ?? [];
+    public List<AppliedMaterial> MaterialsList => GeometryWithMaterials?.LODs?.SelectMany(static x => x.Meshes, static (x, m) => m.Material)?.ToList() ?? [];
 
     public IdType ContentId => _geometry?.ContentId ?? ID.INVALID_ID;
     public GeometryMetadata Metadata => _geometry?.Metadata as GeometryMetadata;
+    public string FullPath => _geometry?.AssetInfo?.FullPath;
+    public bool RequiresReload => _geometry?.RequiresReload ?? false;
 
     private static AppliedMaterial CreateAndUploadAppliedMaterial(AssetInfo material)
     {
         var appliedMtl = new AppliedMaterial(material);
-        appliedMtl.UploadToEngine();
+        if (!appliedMtl.UploadToEngine())
+        {
+            throw new InvalidOperationException($"Failed to upload applied material {material.FileName}.");
+        }
         Debug.Assert(ID.IsValid(appliedMtl.ContentId));
         return appliedMtl;
+    }
+
+    private void CleanupFailedLoad()
+    {
+        _materials.Concat(MaterialsList).Distinct().ToList().ForEach(static material => material.UnloadFromEngine());
+        if (_geometry != null && ID.IsValid(_geometry.ContentId))
+        {
+            UploadedAsset.RemoveFromScene(_geometry);
+        }
+        _geometry = null;
+        _materials = [];
+        GeometryWithMaterials = null;
+        _componentId = ID.INVALID_ID;
     }
 
     private void Load(AssetInfo geometry)
@@ -116,10 +134,32 @@ class Geometry : Component
         if (_geometry?.Metadata is GeometryMetadata metadata && ID.IsValid(_geometry.ContentId))
         {
             var index = 0;
-            GeometryWithMaterials = new(metadata.Name, _geometry.AssetInfo.Icon, [.. metadata.LODs
-                .Select(lod => new LodWithMaterials(lod.Name, lod.Threshold, [.. lod.Meshes
-                .Select(mesh => new MeshWithMaterial(mesh,
-                index < _materials.Count ? _materials[index++] : CreateAndUploadAppliedMaterial(Material.Default)))]))]);
+            List<AppliedMaterial> createdMaterials = [];
+            try
+            {
+                GeometryWithMaterials = new(metadata.Name, _geometry.AssetInfo.Icon, [.. metadata.LODs
+                    .Select(lod => new LodWithMaterials(lod.Name, lod.Threshold, [.. lod.Meshes
+                    .Select(mesh =>
+                    {
+                        if (index < _materials.Count)
+                        {
+                            return new MeshWithMaterial(mesh, _materials[index++]);
+                        }
+
+                        var material = CreateAndUploadAppliedMaterial(Material.Default);
+                        createdMaterials.Add(material);
+                        return new MeshWithMaterial(mesh, material);
+                    })]))]);
+            }
+            catch
+            {
+                createdMaterials.ForEach(static material => material.UnloadFromEngine());
+                throw;
+            }
+
+            // Unload and remove any remaining materials that were not used in the new geometry.
+            _materials.Skip(index).ToList().ForEach(static x => x.UnloadFromEngine());
+            _materials.RemoveRange(index, _materials.Count - index);
         }
 
         Debug.Assert(GeometryWithMaterials != null && GeometryWithMaterials.LODs.Count > 0);
@@ -136,12 +176,32 @@ class Geometry : Component
             Logger.Log(MessageType.Warning, $"Geometry asset with GUID {GeometryGuid} not found for entity {Owner.Name}. Using default geometry.");
         }
         Debug.Assert(assetInfo?.Type == AssetType.Mesh);
-        Debug.Assert(assetInfo?.Guid == GeometryGuid);
+        Debug.Assert(assetInfo?.Guid == GeometryGuid || assetInfo?.Guid == DefaultAssets.DefaultGeometry.Guid);
 
-        _materials.ForEach(x => x.UploadToEngine());
-        Debug.Assert(_materials.All(x => ID.IsValid(x.ContentId)));
+        try
+        {
+            foreach (var material in _materials)
+            {
+                if (!material.UploadToEngine())
+                {
+                    Logger.Log(MessageType.Error, $"Failed to upload an applied material for geometry on entity {Owner.Name}.");
+                    CleanupFailedLoad();
+                    return;
+                }
+            }
 
-        Load(assetInfo);
+            Load(assetInfo);
+            if (!ID.IsValid(ContentId) || GeometryWithMaterials?.LODs is not { Count: > 0 })
+            {
+                Logger.Log(MessageType.Error, $"Failed to load geometry for entity {Owner.Name}.");
+                CleanupFailedLoad();
+            }
+        }
+        catch
+        {
+            CleanupFailedLoad();
+            throw;
+        }
     }
 
     public override void Unload()
@@ -149,11 +209,13 @@ class Geometry : Component
         Debug.Assert(_geometry != null && ID.IsValid(_geometry.ContentId));
         if (_geometry == null || !ID.IsValid(_geometry.ContentId))
         {
+            _materials.ForEach(static x => x.UnloadFromEngine());
+            GeometryWithMaterials = null;
             return;
         }
 
         _materials = MaterialsList;
-        _materials.ForEach(x => x.UnloadFromEngine());
+        _materials.ForEach(static x => x.UnloadFromEngine());
         GeometryWithMaterials = null;
         GeometryGuid = _geometry.AssetInfo.Guid;
         UploadedAsset.RemoveFromScene(_geometry);
@@ -176,15 +238,20 @@ class Geometry : Component
         _componentId = ID.INVALID_ID;
         Load();
 
-        if (ID.IsValid(_geometry?.ContentId ?? ID.INVALID_ID))
+        if (ID.IsValid(_geometry?.ContentId ?? ID.INVALID_ID) && GeometryWithMaterials?.LODs is { Count: > 0 })
         {
             EngineAPI.EntityAPI.UpdateComponent(Owner, ComponentType.Geometry);
 
-            oldMaterials.ForEach(x => x.UnloadFromEngine());
-            UploadedAsset.RemoveFromScene(oldGeometry);
+            oldMaterials.ForEach(static x => x.UnloadFromEngine());
+            Debug.Assert(oldGeometry != null);
+            if (oldGeometry != null)
+            {
+                UploadedAsset.RemoveFromScene(oldGeometry);
+            }
             return true;
         }
 
+        CleanupFailedLoad();
         GeometryWithMaterials = oldGeometryWithMaterials;
         GeometryGuid = oldGeometry?.AssetInfo.Guid ?? Guid.Empty;
         _geometry = oldGeometry;
@@ -198,7 +265,7 @@ class Geometry : Component
     {
         if (_geometry?.AssetInfo.Guid != guid)
         {
-            UpdateComponent(null, guid);
+            UpdateComponent([.. _materials.Select(static x => x.Clone())], guid);
         }
     }
 
@@ -207,9 +274,16 @@ class Geometry : Component
         Debug.Assert(materials?.Count > 0 && ID.IsValid(ContentId));
 
         // Increment the ref count of the geometry asset to prevent it from being unloaded.
-        var geometry = UploadedAsset.AddToScene(_geometry.AssetInfo);
-        UpdateComponent(materials, _geometry.AssetInfo.Guid);
-        UploadedAsset.RemoveFromScene(geometry);
+        var geometry = UploadedAsset.AddToScene(_geometry.AssetInfo)
+            ?? throw new InvalidOperationException($"Failed to retain geometry asset {_geometry.AssetInfo.FileName}.");
+        try
+        {
+            UpdateComponent(materials, _geometry.AssetInfo.Guid);
+        }
+        finally
+        {
+            UploadedAsset.RemoveFromScene(geometry);
+        }
     }
 
     public IdType GetComponentId()
@@ -244,6 +318,11 @@ class Geometry : Component
         Debug.Assert(geometry?.Type == AssetType.Mesh);
         GeometryGuid = geometry.Guid;
     }
+
+    public Geometry(GameEntity owner, AssetInfo geometry, List<AppliedMaterial> materials) : this(owner, geometry)
+    {
+        _materials = materials ?? [];
+    }
 }
 
 class InputProxy : ViewModelBase
@@ -256,7 +335,7 @@ class InputProxy : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -266,16 +345,16 @@ class InputProxy : ViewModelBase
         get;
         set
         {
-            if (value != null && field?.Guid != value.Guid)
+            if (field?.Guid != value?.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(Asset));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Ignore));
             }
         }
     }
 
-    public bool Ignore => Asset.Guid == Texture.Default.Guid;
+    public bool Ignore => Asset?.Guid == Texture.Default.Guid;
 
     public AppliedMaterialProxy MaterialProxy { get; }
 
@@ -298,7 +377,7 @@ class AppliedMaterialProxy : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -329,7 +408,7 @@ class AppliedMaterialProxy : ViewModelBase
             if (value != null && _materialInfo?.Guid != value.Guid && value.Guid != Guid.Empty)
             {
                 _materialInfo = value;
-                OnPropertyChanged(nameof(MaterialInfo));
+                OnPropertyChanged();
                 IsMultipleMaterials = false;
                 ResetInputs();
             }
@@ -414,7 +493,7 @@ class AppliedMaterialProxy : ViewModelBase
         for (int i = 0; i < Inputs.Count; ++i)
         {
             var input = mtl.Inputs[i];
-            if (Inputs[i].Asset.Guid != input.Asset.Guid)
+            if (Inputs[i].Asset?.Guid != input.Asset.Guid)
             {
                 Debug.Assert(Inputs[i].Name == input.Name);
                 Inputs[i].Asset = null;
@@ -438,10 +517,10 @@ class AppliedMaterialProxy : ViewModelBase
 sealed class MSGeometry : MSComponent<Geometry>
 {
     public ICommand ResetCommand =>
-        new RelayCommand<object>(x => UpdateMSComponent(), x => AppliedMaterialProxy.IsDirty || AppliedMaterialProxy.IsNameDirty);
+        new RelayCommand<object>(x => UpdateMSComponent(), static x => AppliedMaterialProxy.IsDirty || AppliedMaterialProxy.IsNameDirty);
 
     public ICommand ApplyChangesCommand =>
-        new RelayCommand<object>(x => OnApplyChangesCommand(), x => AppliedMaterialProxy.IsDirty || AppliedMaterialProxy.IsNameDirty);
+        new RelayCommand<object>(x => OnApplyChangesCommand(), static x => AppliedMaterialProxy.IsDirty || AppliedMaterialProxy.IsNameDirty);
 
     public GeometryWithMaterials GeometryWithMaterials
     {
@@ -451,7 +530,7 @@ sealed class MSGeometry : MSComponent<Geometry>
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(GeometryWithMaterials));
+                OnPropertyChanged();
             }
         }
     }
@@ -533,43 +612,70 @@ sealed class MSGeometry : MSComponent<Geometry>
             allMaterials.Add((geometry, newMaterials));
         }
 
-        var entities = geometries.Select(g => g.Owner).ToList();
+        var entities = geometries.Select(static g => g.Owner).ToList();
         var scene = geometries[0].Owner.ParentScene;
         var enableList = scene.DisableAndUpdate(entities);
+        try
+        {
+            allMaterials.ForEach(static x => x.Geometry.SetMaterials(x.Materials));
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+        }
+    }
 
-        allMaterials.ForEach(x => x.Geometry.SetMaterials(x.Materials));
+    private static Geometry GetGeometry(GameEntity entity) =>
+        entity.GetComponent<Geometry>() ?? throw new InvalidOperationException($"Entity {entity.Name} has no geometry component.");
 
-        scene.EnableAndUpdate(enableList);
+    private static void RestoreMaterials(List<(GameEntity Entity, List<AppliedMaterial> Materials)> selection)
+    {
+        var entities = selection.Select(static x => x.Entity).ToList();
+        var scene = entities[0].ParentScene;
+        var enableList = scene.DisableAndUpdate(entities);
+        try
+        {
+            selection.ForEach(static x => GetGeometry(x.Entity).SetMaterials(
+                [.. x.Materials.Select(static material => material.Clone())]));
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+            MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>()?.Refresh();
+        }
     }
 
     private void OnApplyChangesCommand()
     {
+        var selectedEntities = SelectedComponents.Select(static geometry => geometry.Owner).ToList();
         var undoSelection = SelectedComponents
-            .Select(g => (Geometry: g, Materials: g.MaterialsList.Select(m => new AppliedMaterialProxy(m)).ToList()))
+            .Select(static geometry => (geometry.Owner, geometry.MaterialsList.Select(static material => material.Clone()).ToList()))
             .ToList();
 
-        var materialProxies = GeometryWithMaterials?.LODs?.SelectMany(x => x.Meshes, (x, m) => m.MaterialProxy)?.ToList();
+        var materialProxies = GeometryWithMaterials?.LODs?.SelectMany(static x => x.Meshes, static (x, m) => m.MaterialProxy)?.ToList();
         var isDirty = AppliedMaterialProxy.IsDirty;
         var isNameDirty = AppliedMaterialProxy.IsNameDirty;
+
+        ApplyMaterialsToComponents(SelectedComponents, materialProxies);
+        var redoSelection = selectedEntities
+            .Select(static entity => (entity, GetGeometry(entity).MaterialsList.Select(static material => material.Clone()).ToList()))
+            .ToList();
 
         Project.UndoRedo.Add(new UndoRedoAction(
             () =>
             {
                 AppliedMaterialProxy.IsDirty = isDirty;
                 AppliedMaterialProxy.IsNameDirty = isNameDirty;
-                undoSelection.ForEach(x => ApplyMaterialsToComponents([x.Geometry], x.Materials));
-                MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>().Refresh();
+                RestoreMaterials(undoSelection);
             },
             () =>
             {
                 AppliedMaterialProxy.IsDirty = isDirty;
                 AppliedMaterialProxy.IsNameDirty = isNameDirty;
-                ApplyMaterialsToComponents(SelectedComponents, materialProxies);
-                MSEntity.CurrentSelection?.GetMSComponent<MSGeometry>().Refresh();
+                RestoreMaterials(redoSelection);
             },
             $"Apply materials to geometry components"));
 
-        ApplyMaterialsToComponents(SelectedComponents, materialProxies);
         Refresh();
     }
 
@@ -578,7 +684,7 @@ sealed class MSGeometry : MSComponent<Geometry>
         var geometry = SelectedComponents.First();
         var geometryWithMaterials = geometry.GeometryWithMaterials;
         var materials = geometry.MaterialsList;
-        var proxies = materials.Select(m => new AppliedMaterialProxy(m)).ToList();
+        var proxies = materials.Select(static m => new AppliedMaterialProxy(m)).ToList();
         Debug.Assert(proxies.Count == materials.Count && proxies.Count > 0);
 
         foreach (var c in SelectedComponents.Skip(1))
@@ -595,7 +701,7 @@ sealed class MSGeometry : MSComponent<Geometry>
         var index = 0;
 
         geometryWithMaterials.LODs
-            .SelectMany(lod => lod.Meshes)
+            .SelectMany(static lod => lod.Meshes)
             .ToList().ForEach(mesh => mesh.MaterialProxy = proxies[index++]);
 
         return proxies;
@@ -605,9 +711,15 @@ sealed class MSGeometry : MSComponent<Geometry>
     {
         var scene = SelectedComponents[0].Owner.ParentScene;
         var enableList = scene.DisableAndUpdate(MSEntity.CurrentSelection.SelectedEntities);
-        SelectedComponents.ForEach(x => x.SetGeometry(guid));
-        scene.EnableAndUpdate(enableList);
-        Refresh();
+        try
+        {
+            SelectedComponents.ForEach(x => x.SetGeometry(guid));
+        }
+        finally
+        {
+            scene.EnableAndUpdate(enableList);
+            Refresh();
+        }
     }
 
     protected override bool UpdateComponents(string propertyName) => false;
@@ -616,7 +728,7 @@ sealed class MSGeometry : MSComponent<Geometry>
     {
         AppliedMaterialProxy.IsDirty = false;
         AppliedMaterialProxy.IsNameDirty = false;
-        var contentId = MSEntity.GetMixedValue(SelectedComponents, new Func<Geometry, IdType>(x => x.ContentId));
+        var contentId = MSEntity.GetMixedValue(SelectedComponents, new Func<Geometry, IdType>(static x => x.ContentId));
         if (contentId.HasValue)
         {
             if (ID.IsValid(contentId.Value))

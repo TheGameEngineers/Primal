@@ -134,7 +134,7 @@ partial class RenderSurfaceHost : HwndHost
     private static partial bool DestroyWindow(IntPtr hwnd);
 
     [LibraryImport("user32.dll", EntryPoint = "SetFocus")]
-    public static partial IntPtr SetFocus(IntPtr hwnd);    
+    public static partial IntPtr SetFocus(IntPtr hwnd);
 
     public int SurfaceId { get; private set; } = ID.INVALID_ID;
 
@@ -153,7 +153,7 @@ partial class RenderSurfaceHost : HwndHost
                 new PropertyMetadata(false, OnIsHostReadyChanged));
 
     public static readonly DependencyProperty IsHostReadyProperty = IsHostReadyPropertyKey.DependencyProperty;
-    public bool IsHostReady => (bool)GetValue(IsHostReadyProperty);
+    public bool IsHostReady => Dispatcher.Invoke(() => (bool)GetValue(IsHostReadyProperty));
 
     private static void OnIsHostReadyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

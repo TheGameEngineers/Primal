@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,7 +30,7 @@ enum PrimitiveMeshType
 }
 
 // NOTE: copy of element_type enum in ContentTools Geometry.h
-enum ElementsType : UInt32
+enum ElementsType : uint
 {
     PositionOnly = 0x00,
     StaticNormal = 0x01,
@@ -52,6 +53,13 @@ enum PrimitiveTopology
     TriangleStrip,
 }
 
+[Flags]
+enum GeometryAssetFlags : long
+{
+    None = 0,
+    Skeletal = 1 << 0,
+}
+
 class MeshInfo : ViewModelBase
 {
     public string Name { get; init; }
@@ -64,7 +72,7 @@ class MeshInfo : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Icon));
+                OnPropertyChanged();
             }
         }
     }
@@ -98,7 +106,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ElementSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -111,7 +119,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(VertexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -124,7 +132,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -137,7 +145,7 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IndexCount));
+                OnPropertyChanged();
             }
         }
     }
@@ -150,7 +158,24 @@ class Mesh : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public AssetInfo Skeleton
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                if (value == null || value.Guid == Guid.Empty || value.Type != AssetType.Skeleton)
+                {
+                    Logger.Log(MessageType.Error, $"Invalid skeleton in mesh {Name}");
+                }
+                OnPropertyChanged();
             }
         }
     }
@@ -174,7 +199,7 @@ class MeshLOD : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -187,7 +212,7 @@ class MeshLOD : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(LodThreshold));
+                OnPropertyChanged();
             }
         }
     }
@@ -205,7 +230,7 @@ class LODGroup : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -223,7 +248,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CalculateNormals));
+                OnPropertyChanged();
             }
         }
     }
@@ -236,7 +261,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CalculateTangents));
+                OnPropertyChanged();
             }
         }
     }
@@ -249,7 +274,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(SmoothingAngle));
+                OnPropertyChanged();
             }
         }
     }
@@ -262,7 +287,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ReverseHandedness));
+                OnPropertyChanged();
             }
         }
     }
@@ -275,7 +300,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportEmbeddedTextures));
+                OnPropertyChanged();
             }
         }
     }
@@ -288,7 +313,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportAnimations));
+                OnPropertyChanged();
             }
         }
     }
@@ -301,7 +326,7 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CoalesceMeshes));
+                OnPropertyChanged();
             }
         }
     }
@@ -343,11 +368,16 @@ class GeometryImportSettings : ViewModelBase, IAssetImportSettings
 class Geometry : Asset
 {
     private readonly List<LODGroup> _lodGroups = [];
+    private readonly Dictionary<MeshLOD, byte[]> _skeletons = [];
+    private readonly List<byte[]> _animationClips = [];
     private static readonly Lock _lock = new();
 
     public static AssetInfo Default => DefaultAssets.DefaultGeometry;
 
     public GeometryImportSettings ImportSettings { get; } = new();
+
+    public List<AssetInfo> Skeletons { get; } = [];
+    public bool IsSkeletal => Skeletons.Count > 0;
 
     public LODGroup GetLODGroup(int lodGroup = 0)
     {
@@ -386,7 +416,14 @@ class Geometry : Asset
             // get number of meshes in this LOD group
             var numMeshes = reader.ReadInt32();
             Debug.Assert(numMeshes > 0);
-            var lods = ReadMeshLODs(numMeshes, reader);
+            var lodIds = new List<int>();
+            var lods = new List<MeshLOD>();
+            for (int j = 0; j < numMeshes; ++j)
+            {
+                var lodId = ReadMesh(reader, lodIds, lods);
+                ReadJointData(reader, lods[lodId]);
+                ReadAnimationData(reader);
+            }
 
             var lodGroup = new LODGroup() { Name = lodGroupName };
             lods.ForEach(lodGroup.LODs.Add);
@@ -395,19 +432,35 @@ class Geometry : Asset
         }
     }
 
-    private static List<MeshLOD> ReadMeshLODs(int numMeshes, BinaryReader reader)
+    private void ReadJointData(BinaryReader reader, MeshLOD lod)
     {
-        var lodIds = new List<int>();
-        var lodList = new List<MeshLOD>();
-        for (int i = 0; i < numMeshes; ++i)
+        var jointInfoBufferSize = reader.ReadInt32();
+        if (jointInfoBufferSize > 0)
         {
-            ReadMeshes(reader, lodIds, lodList);
+            Debug.Assert(_skeletons.Count == 0);
+            var jointInfo = reader.ReadBytes(jointInfoBufferSize);
+            _skeletons[lod] = jointInfo;
         }
-
-        return lodList;
     }
 
-    private static void ReadMeshes(BinaryReader reader, List<int> lodIds, List<MeshLOD> lodList)
+    private void ReadAnimationData(BinaryReader reader)
+    {
+        var animationsBufferSize = reader.ReadInt32();
+        if (animationsBufferSize > 0)
+        {
+            Debug.Assert(_animationClips.Count == 0);
+            var bufferEnd = reader.BaseStream.Position + animationsBufferSize;
+            while (reader.BaseStream.Position < bufferEnd)
+            {
+                var clipSize = reader.ReadInt32();
+                var clipData = reader.ReadBytes(clipSize);
+                _animationClips.Add(clipData);
+            }
+            Debug.Assert(reader.BaseStream.Position == bufferEnd);
+        }
+    }
+
+    private static int ReadMesh(BinaryReader reader, List<int> lodIds, List<MeshLOD> lodList)
     {
         // get mesh's name
         var s = reader.ReadInt32();
@@ -444,7 +497,6 @@ class Geometry : Asset
         if (ID.IsValid(lodId) && lodIds.Contains(lodId))
         {
             lod = lodList[lodIds.IndexOf(lodId)];
-            Debug.Assert(lod != null);
         }
         else
         {
@@ -454,6 +506,9 @@ class Geometry : Asset
         }
 
         lod.Meshes.Add(mesh);
+        // Return the index of LOD to which the mesh was added
+        // so it can be matched with joint data, if present.
+        return lodList.IndexOf(lod);
     }
 
     public override bool Import(string file)
@@ -473,7 +528,7 @@ class Geometry : Asset
     private bool ImportFbx(string file)
     {
         Logger.Log(MessageType.Info, $"Importing FBX file {file}");
-        var tempPath = Application.Current.Dispatcher.Invoke(() => Project.Current.TempFolder);
+        var tempPath = Application.Current.Dispatcher.Invoke(static () => Project.Current.TempFolder);
         if (string.IsNullOrEmpty(tempPath)) return false;
 
         lock (_lock)
@@ -493,7 +548,7 @@ class Geometry : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            var msg = $"Failed to read {file} for import";
+            var msg = $"Failed to read {file} for import: {ex.Message}";
             Debug.WriteLine(msg);
             Logger.Log(MessageType.Error, msg);
         }
@@ -530,6 +585,7 @@ class Geometry : Asset
             }
 
             Debug.Assert(data?.Length > 0);
+            Skeletons.Clear();
 
             using (var reader = new BinaryReader(new MemoryStream(data)))
             {
@@ -538,13 +594,32 @@ class Geometry : Asset
 
                 for (int i = 0; i < lodGroupCount; ++i)
                 {
-                    lodGroup.LODs.Add(BinaryToLOD(reader));
+                    var lod = BinaryToLOD(reader);
+                    lodGroup.LODs.Add(lod);
+
+                    var skeletons = lod.Meshes
+                        .Select(static m => m.Skeleton)
+                        .Where(static s => s != null && s.Guid != Guid.Empty)
+                        .Distinct().ToList();
+                    Debug.Assert(skeletons.Count < 2); // 0 or 1 skeleton per LOD
+                    skeletons.ForEach(s =>
+                    {
+                        if (!Skeletons.Any(sk => sk.Guid == s.Guid))
+                        {
+                            var skeleton = AssetRegistry.GetAssetInfo(s.Guid);
+                            if (skeleton != null && skeleton.Type == AssetType.Skeleton)
+                            {
+                                Skeletons.Add(skeleton);
+                            }
+                        }
+                    });
                 }
 
                 _lodGroups.Clear();
                 _lodGroups.Add(lodGroup);
             }
 
+            FullPath = file;
             // For Testing. Remove later!
             //PackForEngine();
             // For Testing. Remove later!
@@ -554,7 +629,7 @@ class Geometry : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to load geometry asset from file: {file}");
+            Logger.Log(MessageType.Error, $"Failed to load geometry asset from file: {file}\n{ex.Message}");
         }
 
         return false;
@@ -574,12 +649,15 @@ class Geometry : Asset
             foreach (var lodGroup in _lodGroups)
             {
                 Debug.Assert(lodGroup.LODs.Count > 0);
+                // Some imported files only contain animation data
+                var hasMeshData = true;
                 // Use the name of most detailed LOD for file name
                 var meshFileName = ContentHelper.SanitizeFileName(
                     path + fileName + ((_lodGroups.Count > 1) ? "_" + ((lodGroup.LODs.Count > 1) ? lodGroup.Name : lodGroup.LODs[0].Name) : string.Empty)) + AssetFileExtension;
                 // NOTE: we have to make a different id for each new asset file, but if a geometry asset file
                 //       with the same name already exists then we use its guid instead.
-                Guid = TryGetAssetInfo(meshFileName) is AssetInfo info && info.Type == Type ? info.Guid : Guid.NewGuid();
+                Guid = TryGetAssetInfo(meshFileName) is { } info && info.Type == Type ? info.Guid : Guid.NewGuid();
+                AssetFlags = (long)GeometryAssetFlags.None;
                 byte[] data = null;
                 using (var writer = new BinaryWriter(new MemoryStream()))
                 {
@@ -588,7 +666,17 @@ class Geometry : Asset
                     var hashes = new List<byte>();
                     foreach (var lod in lodGroup.LODs)
                     {
-                        LODToBinary(lod, writer, out var hash);
+                        hasMeshData = lod.Meshes.Any(static m => m.VertexCount > 0);
+                        var files = TrySaveJointData(lod, meshFileName, Guid);
+                        var skeleton = TryGetAssetInfo(files?.FirstOrDefault() ?? string.Empty);
+                        if (skeleton != null && skeleton.Guid != Guid.Empty)
+                        {
+                            AssetFlags |= (long)GeometryAssetFlags.Skeletal;
+                        }
+                        Debug.Assert(files.Count() < 2); // 0 or 1 skeleton per LOD
+                        savedFiles.AddRange(files);
+                        savedFiles.AddRange(TrySaveAnimationData(meshFileName, skeleton));
+                        LODToBinary(lod, skeleton?.Guid ?? Guid.Empty, writer, out var hash);
                         hashes.AddRange(hash);
                     }
 
@@ -597,18 +685,21 @@ class Geometry : Asset
                     Icon = GenerateIcons(lodGroup.LODs[0])[0];
                 }
 
-                Debug.Assert(data?.Length > 0);
+                Debug.Assert(!(hasMeshData && (data == null || data.Length == 0)));
 
-                using (var writer = new BinaryWriter(File.Open(meshFileName, FileMode.Create, FileAccess.Write)))
+                if (hasMeshData)
                 {
-                    WriteAssetFileHeader(writer);
-                    ImportSettings.ToBinary(writer);
-                    writer.Write(data.Length);
-                    writer.Write(data);
-                }
+                    using (var writer = new BinaryWriter(File.Open(meshFileName, FileMode.Create, FileAccess.Write)))
+                    {
+                        WriteAssetFileHeader(writer);
+                        ImportSettings.ToBinary(writer);
+                        writer.Write(data.Length);
+                        writer.Write(data);
+                    }
 
-                Logger.Log(MessageType.Info, $"Saved geometry to {meshFileName}");
-                savedFiles.Add(meshFileName);
+                    Logger.Log(MessageType.Info, $"Saved geometry to {meshFileName}");
+                    savedFiles.Add(meshFileName);
+                }
             }
 
             FullPath = file;
@@ -616,7 +707,54 @@ class Geometry : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to save geometry to {file}");
+            Logger.Log(MessageType.Error, $"Failed to save geometry to {file}\n{ex.Message}");
+        }
+
+        return savedFiles;
+    }
+
+    private IEnumerable<string> TrySaveJointData(MeshLOD lod, string meshFileName, Guid meshGuid)
+    {
+        if (_skeletons.TryGetValue(lod, out var rawData))
+        {
+            var path = Path.GetDirectoryName(meshFileName) + Path.DirectorySeparatorChar;
+            var fileName = Path.GetFileNameWithoutExtension(meshFileName);
+
+            try
+            {
+                var skeleton = new Skeleton(rawData, meshGuid);
+                var skeletonFileName = ContentHelper.SanitizeFileName($"{path}{fileName}_joints") + AssetFileExtension;
+                return skeleton.Save(skeletonFileName);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.Message);
+                Logger.Log(MessageType.Error, $"Failed to save skeleton asset.\n{ex.Message}");
+            }
+        }
+
+        return [];
+    }
+
+    private List<string> TrySaveAnimationData(string meshFileName, AssetInfo skeleton)
+    {
+        var savedFiles = new List<string>();
+        var path = Path.GetDirectoryName(meshFileName) + Path.DirectorySeparatorChar;
+        var fileName = Path.GetFileNameWithoutExtension(meshFileName);
+
+        foreach (var rawData in _animationClips)
+        {
+            try
+            {
+                var animation = new Animation(rawData, skeleton);
+                var animationFileName = ContentHelper.SanitizeFileName($"{path}{fileName}_{animation.ClipName.Replace(' ', '_')}") + AssetFileExtension;
+                savedFiles.AddRange(animation.Save(animationFileName));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.Message);
+                Logger.Log(MessageType.Error, $"Failed to save animation asset.\n{ex.Message}");
+            }
         }
 
         return savedFiles;
@@ -701,7 +839,10 @@ class Geometry : Asset
         return data;
     }
 
-    private static void LODToBinary(MeshLOD lod, BinaryWriter writer, out byte[] hash)
+    // TODO:
+    //public override List<AssetInfo> GetReferencedAssets() => Skeletons;
+
+    private static void LODToBinary(MeshLOD lod, Guid skeletonGuid, BinaryWriter writer, out byte[] hash)
     {
         writer.Write(lod.Name);
         writer.Write(lod.LodThreshold);
@@ -721,6 +862,7 @@ class Geometry : Asset
             writer.Write(mesh.Positions);
             writer.Write(mesh.Elements);
             writer.Write(mesh.Indices);
+            skeletonGuid.WriteToBinary(writer);
         }
 
         var meshDataSize = writer.BaseStream.Position - meshDataBegin;
@@ -754,7 +896,8 @@ class Geometry : Asset
             mesh.Positions = reader.ReadBytes(Mesh.PositionSize * mesh.VertexCount);
             mesh.Elements = reader.ReadBytes(mesh.ElementSize * mesh.VertexCount);
             mesh.Indices = reader.ReadBytes(mesh.IndexSize * mesh.IndexCount);
-
+            var skeletonGuid = Guid.ReadFromBinary(reader);
+            mesh.Skeleton = AssetRegistry.GetAssetInfo(skeletonGuid);
             lod.Meshes.Add(mesh);
         }
 

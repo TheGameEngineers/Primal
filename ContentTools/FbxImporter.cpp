@@ -2,8 +2,10 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "FbxImporter.h"
 #include "Geometry.h"
+#include "Profiling/UdpLog.h"
 
-// If you get any compilation or linker errors than make sure that
+
+// If you get any compilation or linker errors then make sure that
 // 1) FBX SDK 2020.2 or later is installed on your system
 // 2) the include path to fbxsdk.h is added to "Additional Include Directories" (compiler settings)
 // 3) the library paths in the following section point to the correct location
@@ -21,6 +23,7 @@
 
 namespace primal::tools {
 namespace {
+using profiling::udp_log::message_type;
 
 std::mutex fbx_mutex{};
 
@@ -55,14 +58,15 @@ fbx_context::load_fbx_file(const char* file)
     }
 
     FbxImporter* importer{ FbxImporter::Create(_fbx_manager, "Importer") };
-    if (!(importer &&
-          importer->Initialize(file, -1, _fbx_manager->GetIOSettings()) &&
-          importer->Import(_fbx_scene)))
+    const bool imported{ importer &&
+        importer->Initialize(file, -1, _fbx_manager->GetIOSettings()) &&
+        importer->Import(_fbx_scene) };
+    if (importer) importer->Destroy();
+    if (!imported)
     {
+        SEND_UDP_LOG(message_type::error, ("Failed to import the FBX scene from " + std::string(file)).c_str());
         return;
     }
-
-    importer->Destroy();
 
     // Get scene scale in meters.
     _scene_scale = (f32)_fbx_scene->GetGlobalSettings().GetSystemUnit().GetConversionFactorTo(FbxSystemUnit::m);
@@ -122,6 +126,8 @@ fbx_context::get_scene(FbxNode* root /*= nullptr*/)
             }
         }
     }
+
+    get_skeletons();
 }
 
 void
@@ -165,23 +171,28 @@ fbx_context::get_mesh(FbxNodeAttribute* attribute, utl::vector<mesh>& meshes, u3
 {
     assert(attribute);
 
-    FbxMesh* fbx_mesh{ (FbxMesh*)attribute };
-    if (fbx_mesh->RemoveBadPolygons() < 0) return;
+    FbxMesh* fbx_mesh{ FbxCast<FbxMesh>(attribute) };
+    if (!fbx_mesh || fbx_mesh->RemoveBadPolygons() < 0) return;
 
     // Triangulate the mesh if needed.
-    FbxGeometryConverter gc{ _fbx_manager };
-    fbx_mesh = (FbxMesh*)gc.Triangulate(fbx_mesh, true);
-    if (!fbx_mesh || fbx_mesh->RemoveBadPolygons() < 0) return;
+    if (!fbx_mesh->IsTriangleMesh())
+    {
+        FbxGeometryConverter gc{ _fbx_manager };
+        fbx_mesh = FbxCast<FbxMesh>(gc.Triangulate(fbx_mesh, true));
+        if (!fbx_mesh || fbx_mesh->RemoveBadPolygons() < 0) return;
+    }
 
     FbxNode *const node{ fbx_mesh->GetNode() };
 
-    mesh m;
+    mesh m; 
+    m.settings = _scene_data->settings;
     m.lod_id = lod_id;
     m.lod_threshold = lod_threshold;
     m.name = (node->GetName()[0] != '\0') ? node->GetName() : fbx_mesh->GetName();
 
     if (get_mesh_data(fbx_mesh, m))
     {
+        get_skinning_data(fbx_mesh, m, meshes.empty());
         meshes.emplace_back(m);
         _progression->callback(_progression->value(), _progression->max_value() + 1);
     }
@@ -192,7 +203,8 @@ fbx_context::get_lod_group(FbxNodeAttribute* attribute)
 {
     assert(attribute);
 
-    FbxLODGroup* lod_grp{ (FbxLODGroup*)attribute };
+    FbxLODGroup* lod_grp{ FbxCast<FbxLODGroup>(attribute) };
+    if (!lod_grp) return;
     FbxNode *const node{ lod_grp->GetNode() };
     lod_group lod{};
     lod.name = (node->GetName()[0] != '\0') ? node->GetName() : lod_grp->GetName();
@@ -258,8 +270,7 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
         else
         {
             FbxVector4 v = transform.MultT(vertices[v_idx]) * _scene_scale;
-            m.raw_indices[i] = (u32)m.positions.size();
-            vertex_ref[v_idx] = m.raw_indices[i];
+            m.raw_indices[i] = vertex_ref[v_idx] = (u32)m.positions.size();
             m.positions.emplace_back((f32)v[0], (f32)v[1], (f32)v[2]);
         }
     }
@@ -284,9 +295,9 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
     }
 
     // Importing normals is ON by default
-    const bool import_normals{ !_scene_data->settings.calculate_normals };
+    const bool import_normals{ !m.settings.calculate_normals };
     // Importing tangents is OFF by default
-    const bool import_tangents{ !_scene_data->settings.calculate_tangents };
+    const bool import_tangents{ !m.settings.calculate_tangents };
 
     // Import normals
     if (import_normals)
@@ -299,7 +310,9 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
             const s32 num_normals{ normals.Size() };
             for (s32 i{ 0 }; i < num_normals; ++i)
             {
-                FbxVector4 n{ inverse_transpose.MultT(normals[i]) };
+                FbxVector4 n{ normals[i] };
+                n[3] = 0; // Don't pick up translations.
+                n = inverse_transpose.MultT(n);
                 n.Normalize();
                 m.normals.emplace_back((f32)n[0], (f32)n[1], (f32)n[2]);
             }
@@ -308,7 +321,7 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
         {
             // something went wrong with importing normals from FBX.
             // Fall back to our own normal calculation method.
-            _scene_data->settings.calculate_normals = true;
+            m.settings.calculate_normals = true;
         }
     }
 
@@ -318,7 +331,7 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
         FbxLayerElementArrayTemplate<FbxVector4>* tangents{ nullptr };
         // Calculate tangents using FBX's built-in method, but only if no tangent data is already there.
         // NOTE: the documentation states that the function returns true if tangent data is already there
-        //       and pOverwrite == false. This seeps to be wrong (i.e. it return false in that case)!
+        //       and pOverwrite == false. This seems to be wrong (i.e. it return false in that case)!
         fbx_mesh->GenerateTangentsData();
 
         if (fbx_mesh->GetTangents(&tangents) && tangents &&
@@ -340,7 +353,7 @@ fbx_context::get_mesh_data(FbxMesh* fbx_mesh, mesh& m)
         {
             // something went wrong with importing tangents from FBX.
             // Fall back to our own tangent calculation method.
-            _scene_data->settings.calculate_tangents = true;
+            m.settings.calculate_tangents = true;
         }
     }
 
@@ -387,11 +400,11 @@ ImportFbx(const char* file, scene_data* data, progression::progress_callback cal
 
     if (scene.lod_groups.empty())
     {
-        // TODO: send failure log message to editor
+        SEND_UDP_LOG(message_type::error, "Failed to import FBX file");
         return;
     }
 
-    process_scene(scene, data->settings, &progression);
+    process_scene(scene, &progression);
     pack_data(scene, *data);
 }
 } // namespace primal::tools

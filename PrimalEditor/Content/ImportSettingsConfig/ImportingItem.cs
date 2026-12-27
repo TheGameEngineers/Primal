@@ -32,7 +32,7 @@ class ImportingItem : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ImportDuration));
+                OnPropertyChanged();
             }
         }
     }
@@ -48,7 +48,7 @@ class ImportingItem : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Status));
+                OnPropertyChanged();
             }
         }
     }
@@ -61,7 +61,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ProgressMaximum));
+                OnPropertyChanged();
             }
         }
     }
@@ -74,7 +74,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(ProgressValue));
+                OnPropertyChanged();
             }
         }
     }
@@ -87,7 +87,7 @@ class ImportingItem : ViewModelBase
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(NormalizedValue));
+                OnPropertyChanged();
             }
         }
     }
@@ -96,7 +96,7 @@ class ImportingItem : ViewModelBase
     {
         ProgressMaximum = maxValue;
         ProgressValue = progress;
-        NormalizedValue = maxValue > 0 ? Math.Clamp(progress / maxValue, 0, 1) : 0.0;
+        NormalizedValue = maxValue > 0 ? Math.Clamp((double)progress / maxValue, 0, 1) : 0.0;
     }
 
     private void UpdateTimer(object sender, EventArgs e)
@@ -106,7 +106,8 @@ class ImportingItem : ViewModelBase
             if (!_stopwatch.IsRunning) _stopwatch.Start();
 
             var t = _stopwatch.Elapsed;
-            ImportDuration = string.Format("{0:00}:{1:00}.{2:00}", t.Minutes, t.Seconds, t.Milliseconds / 10);
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+                ImportDuration = string.Format("{0:00}:{1:00}.{2:00}", t.Minutes, t.Seconds, t.Milliseconds / 10));
         }
         else
         {
@@ -187,7 +188,7 @@ static class ImportingItemCollection
         _importingItems = [];
         ImportingItems = new(_importingItems);
         FilteredItems = new() { Source = ImportingItems };
-        FilteredItems.Filter += (s, e) =>
+        FilteredItems.Filter += static (s, e) =>
         {
             var type = (e.Item as ImportingItem).Asset.Type;
             e.Accepted = type == _itemFilter;

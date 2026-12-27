@@ -82,6 +82,7 @@ static class DefaultAssets
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
+            Logger.Log(MessageType.Error, $"Failed to compute BRDF integration LUT: {ex.Message}");
         }
     }
 
@@ -101,6 +102,7 @@ static class DefaultAssets
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
+            Logger.Log(MessageType.Error, $"Failed to create the default geometry: {ex.Message}");
         }
     }
 
@@ -121,8 +123,8 @@ static class DefaultAssets
 
     private static void CreateDefaultMaterial(string file)
     {
-        var vsDefines = new[] { "ELEMENTS_TYPE=0", "ELEMENTS_TYPE=1", "ELEMENTS_TYPE=3" };
-        var vsKeys = new[] { (uint)ElementsType.PositionOnly, (uint)ElementsType.StaticNormal, (uint)ElementsType.StaticNormalTexture };
+        var vsDefines = new[] { "ELEMENTS_TYPE=0", "ELEMENTS_TYPE=1", "ELEMENTS_TYPE=3", "ELEMENTS_TYPE=11" };
+        var vsKeys = new[] { (uint)ElementsType.PositionOnly, (uint)ElementsType.StaticNormal, (uint)ElementsType.StaticNormalTexture, (uint)ElementsType.SkeletalNormalTexture };
         var psDefines = new[] { string.Empty };
         var psKeys = new[] { (uint)ID.INVALID_ID };
 
@@ -145,6 +147,7 @@ static class DefaultAssets
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
+            Logger.Log(MessageType.Error, $"Failed to create the default material: {ex.Message}");
         }
     }
 }

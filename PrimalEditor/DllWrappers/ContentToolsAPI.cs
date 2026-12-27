@@ -283,7 +283,7 @@ namespace PrimalEditor.ContentToolsAPIStructs
         public byte ImportAnimations = 1;
         public byte CoalesceMeshes = 0;
 
-        private byte ToByte(bool value) => value ? (byte)1 : (byte)0;
+        private static byte ToByte(bool value) => value ? (byte)1 : (byte)0;
 
         public void FromContentSettings(Geometry geometry)
         {
@@ -338,6 +338,9 @@ namespace PrimalEditor.DllWrappers
         private delegate void ProgressCallback(int value, int maxValue);
 
         [LibraryImport(_toolsDLL)]
+        public static partial int InitializeContentTools();
+
+        [LibraryImport(_toolsDLL)]
         public static partial void ShutDownContentTools();
 
         #region Texture       
@@ -372,7 +375,7 @@ namespace PrimalEditor.DllWrappers
             }
             catch (Exception ex)
             {
-                Logger.Log(MessageType.Error, $"Failed to compute BRDF integration LUT {texture.FileName}");
+                Logger.Log(MessageType.Error, $"Failed to compute BRDF integration LUT {texture.FileName}\n{ex.Message}");
                 Debug.WriteLine(ex.Message);
             }
         }
@@ -403,7 +406,7 @@ namespace PrimalEditor.DllWrappers
             }
             catch (Exception ex)
             {
-                Logger.Log(MessageType.Error, $"Failed to decompress mipmaps from {texture.FileName}");
+                Logger.Log(MessageType.Error, $"Failed to decompress mipmaps from {texture.FileName}\n{ex.Message}");
                 Debug.WriteLine(ex.Message);
                 return [];
             }
@@ -454,7 +457,7 @@ namespace PrimalEditor.DllWrappers
             }
             catch (Exception ex)
             {
-                Logger.Log(MessageType.Error, $"Failed to import from {texture.FileName}");
+                Logger.Log(MessageType.Error, $"Failed to import from {texture.FileName}\n{ex.Message}");
                 Debug.WriteLine(ex.Message);
             }
         }
@@ -480,7 +483,7 @@ namespace PrimalEditor.DllWrappers
             }
             catch (Exception ex)
             {
-                Logger.Log(MessageType.Error, failureMessage);
+                Logger.Log(MessageType.Error, failureMessage + $"\n{ex.Message}");
                 Debug.WriteLine(ex.Message);
             }
         }

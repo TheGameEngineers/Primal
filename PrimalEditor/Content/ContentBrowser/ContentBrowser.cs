@@ -53,7 +53,11 @@ sealed class ContentInfo : ViewModelBase
             OnPropertyChanged(nameof(FullPath));
             OnPropertyChanged(nameof(DateModified));
         }
-        catch (Exception ex) { Debug.WriteLine(ex.Message); }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex.Message);
+            Logger.Log(MessageType.Error, $"Couldn't rename file: {ex.Message}");
+        }
     }
 
     private bool Validate(string path, string newFileName)
@@ -118,6 +122,7 @@ sealed class ContentInfo : ViewModelBase
 class ContentBrowser : ViewModelBase, IDisposable
 {
     private readonly DelayEventTimer _refreshTimer = new(TimeSpan.FromMilliseconds(250));
+    private int _folderContentRequestId;
 
     public string ContentFolder { get; }
 
@@ -134,9 +139,13 @@ class ContentBrowser : ViewModelBase, IDisposable
                 field = value;
                 if (!string.IsNullOrEmpty(field))
                 {
-                    _ = GetFolderContent();
+                    _ = LoadFolderContentAsync(field);
                 }
-                OnPropertyChanged(nameof(SelectedFolder));
+                else
+                {
+                    ++_folderContentRequestId;
+                }
+                OnPropertyChanged();
             }
         }
     }
@@ -149,16 +158,18 @@ class ContentBrowser : ViewModelBase, IDisposable
 
     private void Refresh(object sender, DelayEventTimerArgs e)
     {
-        _ = GetFolderContent();
+        if (!string.IsNullOrEmpty(SelectedFolder))
+        {
+            _ = LoadFolderContentAsync(SelectedFolder);
+        }
     }
 
-    private async Task GetFolderContent()
+    private async Task LoadFolderContentAsync(string path)
     {
-        var folderContent = new List<ContentInfo>();
-        await Task.Run(() =>
-        {
-            folderContent = GetFolderContent(SelectedFolder);
-        });
+        var requestId = ++_folderContentRequestId;
+        var folderContent = await Task.Run(() => GetFolderContent(path));
+        // Apply results only if this is still the newest folder load request.
+        if (requestId != _folderContentRequestId) return;
 
         _folderContent.Clear();
         folderContent.ForEach(_folderContent.Add);
@@ -193,6 +204,7 @@ class ContentBrowser : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        ++_folderContentRequestId;
         ContentWatcher.ContentModified -= OnContentModified;
         ContentInfoCache.Save();
     }

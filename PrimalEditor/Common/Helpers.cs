@@ -38,11 +38,14 @@ static class GuidExtensions
         writer.Write(bytes);
     }
 
-    public static Guid ReadFromBinary(BinaryReader reader)
+    extension(Guid)
     {
-        var size = reader.ReadInt32();
-        var bytes = reader.ReadBytes(size);
-        return new(bytes);
+        public static Guid ReadFromBinary(BinaryReader reader)
+        {
+            var size = reader.ReadInt32();
+            var bytes = reader.ReadBytes(size);
+            return new(bytes);
+        }
     }
 }
 
@@ -263,7 +266,7 @@ static class VisualExtensions
 static class ContentHelper
 {
     public static string[] MeshFileExtensions { get; } = [".fbx"];
-    public static string[] ImageFileExtensions { get; } = [".bmp", ".png", ".jpg", ".jpeg", ".tiff", ".tif", ".tga", ".dds", ".hdr"];
+    public static string[] ImageFileExtensions { get; } = [".bmp", ".png", ".jpg", ".jpeg", ".jfif", ".tiff", ".tif", ".tga", ".dds", ".hdr"];
     public static string[] AudioFileExtensions { get; } = [".ogg", ".wav"];
 
     public static string GetRandomString(int length = 8)
@@ -348,7 +351,6 @@ static class ContentHelper
         try
         {
             ImportingItemCollection.Init();
-            ContentWatcher.EnableFileWatcher(false);
             var tasks = proxies.Select(proxy =>
                 Task.Run(() => assets.Add(Import(proxy.FileInfo.FullName, proxy.ImportSettings, proxy.DestinationFolder))));
 
@@ -358,11 +360,7 @@ static class ContentHelper
         {
             Debug.WriteLine($"Failed to import files.");
             Debug.WriteLine(ex.Message);
-        }
-        finally
-        {
-            ContentWatcher.EnableFileWatcher(true);
-        }
+        }        
 
         return assets;
     }
@@ -411,7 +409,7 @@ static class ContentHelper
 
             if (importSucceeded)
             {
-                asset.Save(asset.FullPath);
+                asset.SaveAsset();
             }
 
             return;
@@ -529,6 +527,16 @@ static class BitmapHelper
         }
 
         return -1;
+    }
+
+    public static byte[] CreateThumbnail(Uri imageUri, int maxWidth, int maxHeight)
+    {
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.UriSource = imageUri;
+        bmp.DecodePixelWidth = maxWidth;
+        bmp.EndInit();
+        return CreateThumbnail(bmp, maxWidth, maxHeight);
     }
 
     public static byte[] CreateThumbnail(BitmapSource image, int maxWidth, int maxHeight)

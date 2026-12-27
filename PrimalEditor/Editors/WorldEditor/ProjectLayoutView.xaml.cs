@@ -65,26 +65,31 @@ partial class ProjectLayoutView : UserControl
 
         if (newSelection.Count != 0)
         {
-            var lights = newSelection.Where(x => x is Light).Cast<Light>().ToList();
-            var cameras = newSelection.Where(x => x is Camera).Cast<Camera>().ToList();
+            var lights = newSelection.Where(static x => x is Light).Cast<Light>().ToList();
+            var cameras = newSelection.Where(static x => x is Camera).Cast<Camera>().ToList();
 
             if (lights.Count == newSelection.Count)
             {
-                if (lights.All(x => x.Type == LightType.Directional))
-                {
-                    msEntities = new MSDirectionalLight(newSelection);
-                }
-                else if (lights.All(x => x.Type == LightType.Point))
+
+                if (lights.All(static x => x.Type == LightType.Point))
                 {
                     msEntities = new MSPointLight(newSelection);
                 }
-                else if (lights.All(x => x.Type == LightType.Spot))
+                else if (lights.All(static x => x.Type == LightType.Spot))
                 {
                     msEntities = new MSSpotlight(newSelection);
                 }
-                else if (lights.All(x => x.Type == LightType.Ambient))
+                else if (lights.All(static x => x.Type == LightType.Spot || x.Type == LightType.Point))
+                {
+                    msEntities = new MSPointLight(newSelection);
+                }
+                else if (lights.All(static x => x.Type == LightType.Ambient))
                 {
                     msEntities = new MSAmbientLight(newSelection);
+                }
+                else if (lights.All(static x => x.Type == LightType.Directional))
+                {
+                    msEntities = new MSDirectionalLight(newSelection);
                 }
                 else
                 {
@@ -93,11 +98,11 @@ partial class ProjectLayoutView : UserControl
             }
             else if (cameras.Count == newSelection.Count)
             {
-                if (cameras.All(x => x.Type == CameraType.Perspective))
+                if (cameras.All(static x => x.Type == CameraType.Perspective))
                 {
                     msEntities = new MSPerspectiveCamera(newSelection);
                 }
-                else if (cameras.All(x => x.Type == CameraType.Orthographic))
+                else if (cameras.All(static x => x.Type == CameraType.Orthographic))
                 {
                     msEntities = new MSOrthographicCamera(newSelection);
                 }
@@ -123,12 +128,12 @@ partial class ProjectLayoutView : UserControl
             await Task.Run(() =>
             {
                 var fileList = files
-                    .Where(x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension && Asset.TryGetAssetInfo(x)?.Type == AssetType.Mesh);
+                    .Where(static x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension && Asset.TryGetAssetInfo(x)?.Type == AssetType.Mesh);
 
                 foreach (var file in fileList)
                 {
                     Debug.Assert(!string.IsNullOrEmpty(file?.Trim()));
-                    if (Asset.TryGetAssetInfo(file) is AssetInfo assetInfo)
+                    if (Asset.TryGetAssetInfo(file) is { } assetInfo)
                     {
                         // NOTE: adding an entity to an active scene will automatically set its IsActive to true.
                         //       However, setting it to true here will create and upload entity resources without blocking the UI thread.
@@ -139,8 +144,27 @@ partial class ProjectLayoutView : UserControl
                     }
                 }
 
-                // TODO: If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
-                // TODO: add asset flags to AssetInfo, so that we can have more info about textures without reading them.
+                // If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
+                if (!scene.GameEntities.Any(x => x is AmbientLight light && light.LightSetKey == scene.LightSetKey))
+                {
+                    var textures = files
+                        .Where(static x => Path.GetExtension(x).ToLower() == Asset.AssetFileExtension)
+                        .Select(static x => Asset.TryGetAssetInfo(x))
+                        .Where(static x => x?.Type == AssetType.Texture);
+
+                    foreach (var texture in textures)
+                    {
+                        if ((texture.AssetFlags & (long)TextureFlags.IsCubeMap) == 0) continue;
+
+                        var ambientLight = new AmbientLight(scene, scene.LightSetKey);
+                        if (ambientLight.SetEnvMap(texture))
+                        {
+                            ambientLight.Name = texture.FileName;
+                            entities.Add(ambientLight);
+                            break;
+                        }
+                    }
+                }
             });
 
             if (entities.Count > 0)
@@ -211,9 +235,9 @@ partial class ProjectLayoutView : UserControl
         var tag = (string)menuItem.Tag;
         var scene = menuItem.DataContext as Scene;
 
-        if (tag == "5" && scene.GameEntities.Any(x => x is AmbientLight))
+        if (tag == "5" && scene.GameEntities.Any(x => x is AmbientLight light && light.LightSetKey == scene.LightSetKey))
         {
-            Logger.Log(MessageType.Warning, "Scene already has an ambient light.");
+            Logger.Log(MessageType.Warning, "The selected light-set already has an ambient light.");
             return;
         }
 

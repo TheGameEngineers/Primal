@@ -30,17 +30,17 @@ class GameEntity : ViewModelBase
                 field = value;
                 if (field)
                 {
-                    _components.ToList().ForEach(x => x.Load());
+                    _components.ToList().ForEach(static x => x.Load());
                     EntityId = EngineAPI.EntityAPI.CreateGameEntity(this);
                     Debug.Assert(ID.IsValid(EntityId));
                 }
                 else if (ID.IsValid(EntityId))
                 {
                     EngineAPI.EntityAPI.RemoveGameEntity(EntityId);
-                    _components.ToList().ForEach(x => x.Unload());
+                    _components.ToList().ForEach(static x => x.Unload());
                     EntityId = ID.INVALID_ID;
                 }
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }
@@ -54,7 +54,7 @@ class GameEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsEnabled));
+                OnPropertyChanged();
             }
         }
     } = true;
@@ -68,7 +68,7 @@ class GameEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -115,7 +115,7 @@ class GameEntity : ViewModelBase
         finally { if (!lockAlreadyHeld) scriptUpdateLock.Exit(); }
     }
 
-    public bool AddComponent(Component component)
+    public bool AddComponent(Component component, int index = -1)
     {
         ArgumentNullException.ThrowIfNull(component);
 
@@ -128,7 +128,14 @@ class GameEntity : ViewModelBase
         if (!Components.Any(x => x.GetType() == component.GetType()))
         {
             component.Load();
-            _components.Add(component);
+            if (index == -1 || index >= _components.Count)
+            {
+                _components.Add(component);
+            }
+            else
+            {
+                _components.Insert(index, component);
+            }
 
             if (UpdateComponent(component))
             {
@@ -141,6 +148,20 @@ class GameEntity : ViewModelBase
         }
         Logger.Log(MessageType.Warning, $"Entity {Name} already has a {component.GetType().Name} component.");
         return false;
+    }
+
+    public bool MoveComponent(Component component, int index)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        var currentIndex = _components.IndexOf(component);
+        if (component is Transform || currentIndex < 0 || index < 1 ||
+            index >= _components.Count || index == currentIndex)
+        {
+            return false;
+        }
+
+        _components.Move(currentIndex, index);
+        return true;
     }
 
     public void RemoveComponent(Component component)
@@ -185,7 +206,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsEnabled));
+                OnPropertyChanged();
             }
         }
     }
@@ -198,7 +219,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -211,7 +232,7 @@ abstract class MSEntity : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsActive));
+                OnPropertyChanged();
             }
         }
     }
@@ -238,7 +259,7 @@ abstract class MSEntity : ViewModelBase
 
     public T GetMSComponent<T>() where T : IMSComponent
     {
-        return (T)Components.FirstOrDefault(x => x.GetType() == typeof(T));
+        return (T)Components.FirstOrDefault(static x => x.GetType() == typeof(T));
     }
 
     private void MakeComponentList()
@@ -295,9 +316,9 @@ abstract class MSEntity : ViewModelBase
 
     protected virtual bool UpdateMSGameEntity()
     {
-        IsEnabled = GetMixedValue(SelectedEntities, new Func<GameEntity, bool>(x => x.IsEnabled));
-        Name = GetMixedValue(SelectedEntities, new Func<GameEntity, string>(x => x.Name));
-        IsActive = SelectedEntities.All(x => x.IsActive);
+        IsEnabled = GetMixedValue(SelectedEntities, new Func<GameEntity, bool>(static x => x.IsEnabled));
+        Name = GetMixedValue(SelectedEntities, new Func<GameEntity, string>(static x => x.Name));
+        IsActive = SelectedEntities.All(static x => x.IsActive);
 
         return true;
     }
@@ -351,13 +372,13 @@ abstract class MSEntity : ViewModelBase
             }
         }
 
-        UpdateEngine(gameEntities, entities => new MSGameEntity(entities));
-        UpdateEngine(dirLights, entities => new MSDirectionalLight(entities));
-        UpdateEngine(pointLights, entities => new MSPointLight(entities));
-        UpdateEngine(spotlights, entities => new MSSpotlight(entities));
-        UpdateEngine(ambientLights, entities => new MSAmbientLight(entities));
-        UpdateEngine(persCameras, entities => new MSPerspectiveCamera(entities));
-        UpdateEngine(orthoCameras, entities => new MSOrthographicCamera(entities));
+        UpdateEngine(gameEntities, static entities => new MSGameEntity(entities));
+        UpdateEngine(dirLights, static entities => new MSDirectionalLight(entities));
+        UpdateEngine(pointLights, static entities => new MSPointLight(entities));
+        UpdateEngine(spotlights, static entities => new MSSpotlight(entities));
+        UpdateEngine(ambientLights, static entities => new MSAmbientLight(entities));
+        UpdateEngine(persCameras, static entities => new MSPerspectiveCamera(entities));
+        UpdateEngine(orthoCameras, static entities => new MSOrthographicCamera(entities));
 
         CurrentSelection = currentSelection;
 

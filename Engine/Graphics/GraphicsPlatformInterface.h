@@ -41,8 +41,10 @@ struct platform_interface
     struct {
         void(*add_mesh)(const u8 *const, id::id_type *const, u32);
         void (*remove_mesh)(const id::id_type *const, u32);
+        bool (*swap_mesh)(const u8 *const, const id::id_type *const, u32);
         id::id_type(*add_texture)(const u8 *const);
         void (*remove_texture)(id::id_type);
+        bool (*swap_texture)(id::id_type, const u8 *const);
         id::id_type(*add_material)(material_init_info);
         void (*remove_material)(id::id_type);
         id::id_type(*add_render_item)(id::id_type, id::id_type, u32, const id::id_type *const);

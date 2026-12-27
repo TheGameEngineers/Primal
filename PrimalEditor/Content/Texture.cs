@@ -213,7 +213,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Dimension));
+                OnPropertyChanged();
             }
         }
     } = TextureDimension.Texture2D;
@@ -227,7 +227,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MipLevels));
+                OnPropertyChanged();
             }
         }
     }
@@ -241,7 +241,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (!field.IsTheSameAs(value))
             {
                 field = value;
-                OnPropertyChanged(nameof(AlphaThreshold));
+                OnPropertyChanged();
             }
         }
     }
@@ -254,7 +254,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(PreferBC7));
+                OnPropertyChanged();
             }
         }
     }
@@ -268,7 +268,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(FormatIndex));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(OutputFormat));
             }
         }
@@ -284,7 +284,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Compress));
+                OnPropertyChanged();
             }
         }
     }
@@ -297,7 +297,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(CubeMapSize));
+                OnPropertyChanged();
             }
         }
     }
@@ -310,7 +310,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MirrorCubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -323,7 +323,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(PrefilterCubeMap));
+                OnPropertyChanged();
             }
         }
     }
@@ -345,7 +345,7 @@ class TextureImportSettings : ViewModelBase, IAssetImportSettings
     public void FromBinary(BinaryReader reader)
     {
         Sources.Clear();
-        reader.ReadString().Split(";").Where(x => !string.IsNullOrEmpty(x)).ToList().ForEach(Sources.Add);
+        reader.ReadString().Split(";").Where(static x => !string.IsNullOrEmpty(x)).ToList().ForEach(Sources.Add);
         Dimension = (TextureDimension)reader.ReadInt32();
         MipLevels = reader.ReadInt32();
         AlphaThreshold = reader.ReadSingle();
@@ -403,7 +403,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Slices));
+                OnPropertyChanged();
             }
         }
     }
@@ -416,7 +416,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Width));
+                OnPropertyChanged();
             }
         }
     }
@@ -429,7 +429,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Height));
+                OnPropertyChanged();
             }
         }
     }
@@ -444,7 +444,7 @@ class Texture : Asset
                 // If this is a cube map then array size should be a multiple of 6
                 Debug.Assert(!(IsCubeMap && (value % 6) != 0));
                 field = value;
-                OnPropertyChanged(nameof(ArraySize));
+                OnPropertyChanged();
             }
         }
     }
@@ -485,7 +485,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MipLevels));
+                OnPropertyChanged();
             }
         }
     }
@@ -498,7 +498,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Format));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(FormatName));
             }
         }
@@ -514,7 +514,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IBLPair));
+                OnPropertyChanged();
             }
         }
     }
@@ -527,7 +527,7 @@ class Texture : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(IsPrefilteredIBL));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(IsDiffuseIBL));
                 OnPropertyChanged(nameof(IsSpecularIBL));
             }
@@ -627,7 +627,7 @@ class Texture : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            var msg = $"Failed to read {file} for import";
+            var msg = $"Failed to read {file} for import\n{ex.Message}";
             Debug.WriteLine(msg);
             Logger.Log(MessageType.Error, msg);
         }
@@ -691,7 +691,7 @@ class Texture : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to load texture asset from file {file}");
+            Logger.Log(MessageType.Error, $"Failed to load texture asset from file {file}\n{ex.Message}");
         }
 
         return false;
@@ -755,7 +755,7 @@ class Texture : Asset
 
         try
         {
-            if (TryGetAssetInfo(file) is AssetInfo info && info.Type == Type)
+            if (TryGetAssetInfo(file) is { } info && info.Type == Type)
             {
                 Guid = info.Guid;
             }
@@ -788,6 +788,7 @@ class Texture : Asset
             var compressed = CompressContent();
             Debug.Assert(compressed?.Length > 0);
             Hash = ContentHelper.ComputeHash(compressed);
+            AssetFlags = (long)Flags;
 
             using var writer = new BinaryWriter(File.Open(file, FileMode.Create, FileAccess.Write));
 
@@ -814,7 +815,7 @@ class Texture : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to save texture to {file}");
+            Logger.Log(MessageType.Error, $"Failed to save texture to {file}\n{ex.Message}");
             return [];
         }
         finally

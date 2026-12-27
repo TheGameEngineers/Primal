@@ -22,7 +22,10 @@
     <Color x:Key="Editor.MouseOver.BorderColor">#ff7eb4ea</Color>
 
     <SolidColorBrush Color="{StaticResource Editor.Window.GrayColor1}" x:Key="Editor.Window.GrayBrush1"/>
-    <SolidColorBrush Color="{StaticResource Editor.Window.GrayColor2}" x:Key="Editor.Window.GrayBrush2"/>
+    <!--<SolidColorBrush Color="{StaticResource Editor.Window.GrayColor2}" x:Key="Editor.Window.GrayBrush2"/>-->
+    <ImageBrush x:Key="Editor.Window.GrayBrush2"
+            ImageSource="pack://application:,,,/PrimalEditor;component/Resources/Utilities/Noise64.png"
+            TileMode="Tile" Viewport="0,0,32,32" ViewportUnits="Absolute" Opacity="1"/>
     <SolidColorBrush Color="{StaticResource Editor.Window.GrayColor3}" x:Key="Editor.Window.GrayBrush3"/>
     <SolidColorBrush Color="{StaticResource Editor.Window.GrayColor4}" x:Key="Editor.Window.GrayBrush4"/>
     <SolidColorBrush Color="{StaticResource Editor.Window.GrayColor5}" x:Key="Editor.Window.GrayBrush5"/>

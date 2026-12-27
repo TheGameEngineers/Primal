@@ -1,6 +1,5 @@
 ﻿// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-using EnvDTE;
 using PrimalEditor.Components;
 using PrimalEditor.Content;
 using PrimalEditor.DllWrappers;
@@ -60,7 +59,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(BuildConfig));
+                OnPropertyChanged();
             }
         }
     }
@@ -76,7 +75,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(AvailableScripts));
+                OnPropertyChanged();
             }
         }
     }
@@ -95,7 +94,7 @@ class Project : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(ActiveScene));
+                OnPropertyChanged();
             }
         }
     }
@@ -146,10 +145,10 @@ class Project : ViewModelBase
                 () => _scenes.Insert(sceneIndex, x),
                 () => RemoveScene(x),
                 $"Remove {x.Name}"));
-        }, x => !x.IsActive);
+        }, static x => !x.IsActive);
 
-        UndoCommand = new RelayCommand<object>(x => UndoRedo.Undo(), x => UndoRedo.UndoList.Any());
-        RedoCommand = new RelayCommand<object>(x => UndoRedo.Redo(), x => UndoRedo.RedoList.Any());
+        UndoCommand = new RelayCommand<object>(static x => UndoRedo.Undo(), static x => UndoRedo.UndoList.Any());
+        RedoCommand = new RelayCommand<object>(static x => UndoRedo.Redo(), static x => UndoRedo.RedoList.Any());
         SaveCommand = new RelayCommand<object>(x => Save(this));
 
         DebugStartCommand = new RelayCommand<object>(
@@ -212,19 +211,18 @@ class Project : ViewModelBase
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to load project from {file}");
+            Logger.Log(MessageType.Error, $"Failed to load project from {file}\n{ex.Message}");
             if (Current != null)
             {
                 ContentWatcher.Reset(Current.ContentPath, Current.Path);
             }
             return Current;
         }
-
     }
 
     public void Unload()
     {
-        ActiveScene.GameEntities.ToList().ForEach(entity => entity.IsEnabled = false);
+        ActiveScene.GameEntities.ToList().ForEach(static entity => entity.IsEnabled = false);
         UpdateScene();
         ActiveScene.IsActive = false;
         MSEntity.Reset();
@@ -264,6 +262,17 @@ class Project : ViewModelBase
         Logger.Log(MessageType.Info, $"Project saved to {project.FullPath}");
     }
 
+    public static void WarnIfNoScriptsToRun()
+    {
+        Application.Current?.Dispatcher.BeginInvoke(static () =>
+        {
+            if (Current?.ActiveScene.GameEntities.All(static entity => entity.GetComponent<Script>() == null) == true)
+            {
+                Logger.Log(MessageType.Warning, "There are no scripts to run for the current scene.");
+            }
+        });
+    }
+
     private async Task RunGame(bool debug)
     {
         if (_isBuilding || _isDebugging) return;
@@ -272,6 +281,7 @@ class Project : ViewModelBase
 
         try
         {
+            WarnIfNoScriptsToRun();
             // Set ConfigureAwait to false to prevent forcing the UI thread to resume
             var succeeded = await VisualStudio.BuildSolutionAsync(this, StandAloneBuildConfig, debug).ConfigureAwait(false);
 
@@ -463,7 +473,7 @@ class Project : ViewModelBase
             OnPropertyChanged(nameof(Scenes));
         }
 
-        ActiveScene = _scenes.FirstOrDefault(x => x.IsActive);
+        ActiveScene = _scenes.FirstOrDefault(static x => x.IsActive);
         Debug.Assert(ActiveScene != null);
         SetCommands();
 

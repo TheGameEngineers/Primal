@@ -10,7 +10,6 @@ using System.Linq;
 using System.Runtime.Serialization;
 using System.Threading;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace PrimalEditor.Content;
 
@@ -42,7 +41,7 @@ class MaterialInput : ViewModelBase
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     }
@@ -65,7 +64,7 @@ class AppliedMaterialInput : MaterialInput
             if (value != null && field?.Guid != value.Guid)
             {
                 field = value;
-                OnPropertyChanged(nameof(Asset));
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(Ignore));
             }
         }
@@ -80,7 +79,8 @@ class AppliedMaterialInput : MaterialInput
         {
             Unload();
             Asset = assetInfo;
-            Load();
+            // UploadToEngine acquires the texture reference when this material is applied.
+            // Therefore, there's no need to call Load().
         }
     }
 
@@ -256,7 +256,7 @@ class AppliedMaterial : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged();
             }
         }
     } = "Material";
@@ -278,7 +278,7 @@ class AppliedMaterial : Asset
     private byte[] _packedData = [];
     private byte[] _previousPackedData = [];
 
-    public override List<AssetInfo> GetReferencedAssets() => [.. Inputs.Where(x => x.Asset != null && x.Asset.Guid != Guid.Empty).Select(x => x.Asset)];
+    public override List<AssetInfo> GetReferencedAssets() => [.. Inputs.Where(static x => x.Asset != null && x.Asset.Guid != Guid.Empty).Select(static x => x.Asset)];
 
     private void UploadShaders()
     {
@@ -326,8 +326,10 @@ class AppliedMaterial : Asset
     {
         lock (_lock)
         {
+            var hasPreviousUpload = _uploadedAsset != null;
+
             // NOTE: this only uploads inputs if they haven't been uploaded before.
-            _inputs.ToList().ForEach(x => x.Load());
+            _inputs.ToList().ForEach(static x => x.Load());
 
             UploadShaders();
             _packedData = PackForEngine();
@@ -335,6 +337,10 @@ class AppliedMaterial : Asset
             if (_packedData == null)
             {
                 UnloadShaders();
+                if (!hasPreviousUpload)
+                {
+                    _inputs.ToList().ForEach(static x => x.Unload());
+                }
                 return false;
             }
 
@@ -397,6 +403,13 @@ class AppliedMaterial : Asset
     {
         lock (_lock)
         {
+            if (_uploadedAsset == null)
+            {
+                _inputs.ToList().ForEach(static x => x.Unload());
+                _previousPackedData = [];
+                return;
+            }
+
             Debug.Assert(_uploadedAsset != null && _packedMaterialIds.ContainsKey(_uploadedAsset.ContentId));
             Debug.Assert(UploadedAsset.GetContentId(_uploadedAsset.AssetInfo.Guid) == _uploadedAsset.ContentId);
 
@@ -416,7 +429,7 @@ class AppliedMaterial : Asset
                     _packedMaterials.Remove(dataString);
                 }
 
-                _inputs.ToList().ForEach(x => x.Unload());
+                _inputs.ToList().ForEach(static x => x.Unload());
                 _previousPackedData = [];
                 _uploadedAsset = null;
             }
@@ -615,7 +628,7 @@ class Material : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialType));
+                OnPropertyChanged();
             }
         }
     }
@@ -628,7 +641,7 @@ class Material : Asset
             if (field != value)
             {
                 field = value;
-                OnPropertyChanged(nameof(MaterialMode));
+                OnPropertyChanged();
             }
         }
     }
@@ -691,7 +704,7 @@ class Material : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to load material asset from file: {file}");
+            Logger.Log(MessageType.Error, $"Failed to load material asset from file: {file}\n{ex.Message}");
         }
 
         return false;
@@ -703,17 +716,13 @@ class Material : Asset
     {
         try
         {
-            if (TryGetAssetInfo(file) is AssetInfo info && info.Type == Type)
+            if (TryGetAssetInfo(file) is { } info && info.Type == Type)
             {
                 Guid = info.Guid;
             }
 
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.UriSource = new Uri("pack://application:,,,/Resources/TextureEditor/Checker64.png");
-            bmp.DecodePixelWidth = ContentInfo.IconWidth;
-            bmp.EndInit();
-            Icon = BitmapHelper.CreateThumbnail(bmp, ContentInfo.IconWidth, ContentInfo.IconWidth);
+            var uri = new Uri("pack://application:,,,/Resources/TextureEditor/Checker64.png");
+            Icon = BitmapHelper.CreateThumbnail(uri, ContentInfo.IconWidth, ContentInfo.IconWidth);
 
             using var writer = new BinaryWriter(File.Open(file, FileMode.Create, FileAccess.Write));
 
@@ -743,7 +752,7 @@ class Material : Asset
         catch (Exception ex)
         {
             Debug.WriteLine(ex.Message);
-            Logger.Log(MessageType.Error, $"Failed to save material to: {file}");
+            Logger.Log(MessageType.Error, $"Failed to save material to: {file}\n{ex.Message}");
             return [];
         }
     }
