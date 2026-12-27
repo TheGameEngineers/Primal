@@ -10,7 +10,6 @@ using System.Linq;
 using System.Runtime.Serialization;
 using System.Threading;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace PrimalEditor.Content;
 

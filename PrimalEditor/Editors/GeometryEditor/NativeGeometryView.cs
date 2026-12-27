@@ -17,6 +17,16 @@ class NativeGeometryView : UserControl
     private EventHandler<IdType> _geometryChangedHandler;
     private Window _window;
 
+    public static readonly RoutedEvent FrameRenderedEvent =
+        EventManager.RegisterRoutedEvent(nameof(FrameRendered), RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler), typeof(NativeGeometryView));
+
+    public event RoutedEventHandler FrameRendered
+    {
+        add => AddHandler(FrameRenderedEvent, value);
+        remove => RemoveHandler(FrameRenderedEvent, value);
+    }
+
     public NativeGeometryView()
     {
         Content = _surface;
@@ -24,6 +34,12 @@ class NativeGeometryView : UserControl
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         _surface.KeyDown += OnRenderSurfaceKeyDown;
+        _surface.RenderSurfaceControl.RenderFrame += OnRenderFrame;
+    }
+
+    private void OnRenderFrame(object sender, RenderFrameEventArgs e)
+    {
+        _ = Dispatcher.BeginInvoke(() => RaiseEvent(new RoutedEventArgs(FrameRenderedEvent)));
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)

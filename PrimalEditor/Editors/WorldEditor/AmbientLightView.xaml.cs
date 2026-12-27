@@ -4,7 +4,6 @@ using PrimalEditor.Components;
 using PrimalEditor.Content;
 using PrimalEditor.GameProject;
 using PrimalEditor.Utilities;
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;

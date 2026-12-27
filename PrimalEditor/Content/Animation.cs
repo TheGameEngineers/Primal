@@ -229,6 +229,8 @@ class Animation : Asset
 
     // Iterative Douglas–Peucker simplification: preserves the endpoints and
     // retains points whose value deviates from linear interpolation by more than tolerance.
+    // NOTE: this method is not used here, but I kept it since it can be used to reduce any series
+    //       of floating point values and we might need it for some other things than animations.
     private static Vector2[] ReducePoints(float[] values, float tolerance)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -290,6 +292,8 @@ class Animation : Asset
         return [.. retainedPoints];
     }
 
+    // NOTE: this method is not used here, but I kept it since it can be used to reduce any
+    //       series of quaternions and we might need it for some other things than animations.
     private static (Vector4[] Quaternions, int[] Frames) ReduceQuaternions(Vector4[] values, float maxAngularErrorRadians)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -381,56 +385,46 @@ class Animation : Asset
         return (compressedRotations.ToArray(), frameIndices.ToArray());
     }
 
-    //public void Reduce()
-    //{
-    //    var numJoints = TranslationsPerJoint.Length;
-    //    Debug.Assert(numJoints == RotationsPerJoint.Length && numJoints == ScalesPerJoint.Length);
-    //    if (numJoints != RotationsPerJoint.Length || numJoints != ScalesPerJoint.Length) return;
-
-    //    var tolerance = ImportSettings.TranslationTolerance;
-    //    ReducedTranslations = new Vector2[numJoints * 3][];
-    //    for (int i = 0; i < numJoints; ++i)
-    //    {
-    //        float[] x = new float[FrameCount], y = new float[FrameCount], z = new float[FrameCount];
-    //        for (int j = 0; j < FrameCount; ++j)
-    //        {
-    //            var t = TranslationsPerJoint[i][j];
-    //            x[j] = t.X; y[j] = t.Y; z[j] = t.Z;
-    //        }
-    //        ReducedTranslations[i * 3 + 0] = ReducePoints(x, tolerance);
-    //        ReducedTranslations[i * 3 + 1] = ReducePoints(y, tolerance);
-    //        ReducedTranslations[i * 3 + 2] = ReducePoints(z, tolerance);
-    //    }
-
-    //    tolerance = ImportSettings.RotationTolerance;
-    //    ReducedRotations = new Vector4[numJoints][];
-    //    ReducedRotationFrames = new int[numJoints][];
-    //    for (int i = 0; i < numJoints; ++i)
-    //    {
-    //        var (Quaternions, Frames) = ReduceQuaternions(RotationsPerJoint[i], tolerance);
-    //        Debug.Assert(Quaternions.Length == Frames.Length);
-    //        ReducedRotations[i] = Quaternions;
-    //        ReducedRotationFrames[i] = Frames;
-    //    }
-
-    //    tolerance = ImportSettings.ScaleTolerance;
-    //    ReducedScales = new Vector2[numJoints * 3][];
-    //    for (int i = 0; i < numJoints; ++i)
-    //    {
-    //        float[] x = new float[FrameCount], y = new float[FrameCount], z = new float[FrameCount];
-    //        for (int j = 0; j < FrameCount; ++j)
-    //        {
-    //            var t = ScalesPerJoint[i][j];
-    //            x[j] = t.X; y[j] = t.Y; z[j] = t.Z;
-    //        }
-    //        ReducedScales[i * 3 + 0] = ReducePoints(x, tolerance);
-    //        ReducedScales[i * 3 + 1] = ReducePoints(y, tolerance);
-    //        ReducedScales[i * 3 + 2] = ReducePoints(z, tolerance);
-    //    }
-
-    //    ReductionRatio = CalculateReductionRatio();
-    //}
-
+    /// <summary>
+    /// Reduces the animation's translation, rotation, and scale curves while preserving the sampled
+    /// world-space motion of the skeleton within the configured position-error tolerance.
+    /// </summary>
+    /// <param name="skeleton">The skeleton hierarchy used to evaluate joint and descendant motion.</param>
+    /// <remarks>
+    /// This method and all of its local methods were largely generated using AI.
+    /// The reducer builds original (“baseline”) world transforms for every joint and frame. It also assigns each joint a local
+    /// probe radius:
+    /// -	A positive VirtualVertexRadius is used as the desired world-space radius.
+    /// -	Otherwise, radii are estimated from bind - pose bone lengths, with parent and median - length fallbacks for joints
+    ///     where a length cannot be derived.
+    /// -	Bind poses are used when available and well-conditioned; the frame-zero world pose is the fallback.
+    /// Error is based on the displacement of six local axis probes—one at each positive and negative X, Y, and Z radius—after
+    /// transforming them by the candidate and baseline world matrices. The method compares squared displacement against
+    /// MaxPositionError squared. Thus, the tolerance is intended to constrain the sampled probe positions, not to compare
+    /// quaternion or scale values directly.
+    /// 
+    /// The method stores which frames are retained for each joint and channel. Each joint has seven independently sampled
+    /// channels: translation X/Y/Z, scale X/Y/Z, and rotation.
+    /// 
+    /// 1.	Seed keys with Douglas–Peucker-style subdivision.
+    ///     Every channel starts with its first and last frames retained.For each interval, the method interpolates the channel
+    ///     between those endpoints—linear interpolation for translation/scale and spherical interpolation (Slerp) for
+    ///     rotation—then finds the most significant sample that exceeds the tolerance. That frame becomes a key, and the
+    ///     interval is split and tested again. At zero tolerance, midpoint splits avoid a quadratic worst case when an exact
+    ///     mismatch is found.Small animations run this pass sequentially; larger ones run independent channel reductions in
+    ///     parallel.
+    /// 2.	Reconstruct and repair the combined pose.
+    ///     The method samples all channels from the seeded keys to form a complete reduced pose at every frame, then computes
+    ///     world transforms and baseline errors.It scans interior frames and joints for errors above tolerance.For an offending
+    ///     joint, it considers restoring a raw source value on any channel of that joint or one of its ancestors. It adds the
+    ///     candidate key that most reduces the target joint’s error, recomputes the affected subtree over the interpolation
+    ///     interval, and repeats until no more keys are added.
+    /// 3.	Prune redundant keys.
+    ///     Working from leaves toward the root, the method tests whether each interior key can be removed. It checks the
+    ///     samples between that key’s surviving neighbors using the interpolated replacement.If removing the key would exceed
+    ///     the tolerance anywhere in the affected subtree, the key is restored.This pass removes keys made unnecessary by the
+    ///     repair pass while retaining the error bound.
+    /// </remarks>
     public void Reduce(Skeleton skeleton)
     {
         var numJoints = TranslationsPerJoint.Length;

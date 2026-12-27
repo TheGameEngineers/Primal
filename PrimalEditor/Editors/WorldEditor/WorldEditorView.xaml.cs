@@ -68,7 +68,7 @@ partial class WorldEditorView : UserControl
         }
     }
 
-    // NOTE: OnRenderFrame is run on RenderSurfaceHost's render thread.
+    // NOTE: OnRenderFrame runs on RenderSurfaceHost's render thread.
     //       Don't access any UI owned data in here.
     private void OnRenderFrame(object sender, RenderFrameEventArgs e)
     {

@@ -44,10 +44,24 @@
 
         <local:JointHierarchyView DataContext="{Binding SkeletonEditor}" x:Name="jointHierarchy" Margin="0,0,5,5"/>
 
-        <local:NativeGeometryView DataContext="{Binding SkeletonEditor.GeometryEditor}" Grid.Row="0" Grid.Column="1" Margin="0,0,0,5"/>
+        <local:NativeGeometryView DataContext="{Binding SkeletonEditor.GeometryEditor}" Grid.Row="0" Grid.Column="1" Margin="0,0,0,5"
+                                  x:Name="geometryView"/>
 
         <Grid Grid.Row="1" Grid.Column="0" Background="{StaticResource Editor.Window.GrayBrush3}" Margin="0,0,5,0">
             <StackPanel Margin="0,5,0,0">
+                <Border Style="{StaticResource panelBorderStyle}">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="Clip Information" FontSize="16" Margin="-10,-5,0,15" HorizontalAlignment="Center"/>
+                        <UniformGrid Rows="3" Columns="2" HorizontalAlignment="Left">
+                            <TextBlock Text="Clip name" Width="80" Margin="0,7,0,6"/>
+                            <TextBlock Text="{Binding Animation.ClipName}" Foreground="Moccasin" Opacity="0.7"/>
+                            <TextBlock Text="Frame rate"/>
+                            <TextBlock Text="{Binding Animation.FramesPerSecond}" Foreground="Moccasin" Opacity="0.7"/>
+                            <TextBlock Text="Frame count"/>
+                            <TextBlock Text="{Binding Animation.FrameCount}" Foreground="Moccasin" Opacity="0.7"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource panelBorderStyle}">
                     <StackPanel Margin="10,20,10,10">
                         <StackPanel.Resources>
@@ -114,9 +128,64 @@
         </Grid>
 
         <Border Background="{StaticResource Editor.Window.GrayBrush2}" Grid.Row="1" Grid.Column="1">
-            <Grid Margin="0,10,5,5">
-                <local:AnimationCurveView SeriesSource="{Binding Series}"/>
-                <local:EditorStateLabel/>
+            <Grid>
+                <Grid Margin="0,42,5,5">
+                    <local:AnimationCurveView SeriesSource="{Binding Series}" CurrentFrame="{Binding CurrentFrame}"
+                                              MaxFrame="{Binding Animation.FrameCount}" x:Name="curveView">
+                        <local:AnimationCurveView.CommandBindings>
+                            <CommandBinding Command="{x:Static local:CurveEditorCommands.ForwardCommand}" Executed="OnForwardCommand"/>
+                            <CommandBinding Command="{x:Static local:CurveEditorCommands.BackwardCommand}" Executed="OnBackwardCommand"/>
+                            <CommandBinding Command="{x:Static local:CurveEditorCommands.GoToStartCommand}" Executed="OnGoToStartCommand"/>
+                            <CommandBinding Command="{x:Static local:CurveEditorCommands.GoToEndCommand}" Executed="OnGoToEndCommand"/>
+                            <CommandBinding Command="{x:Static local:CurveEditorCommands.TogglePlayCommand}" Executed="OnTogglePlayCommand"/>
+                        </local:AnimationCurveView.CommandBindings>
+                    </local:AnimationCurveView>
+                    <local:EditorStateLabel/>
+                </Grid>
+                <Border Height="32" VerticalAlignment="Top" Background="{StaticResource Editor.Window.GrayBrush3}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="10" Opacity="0.3" ShadowDepth="0"/>
+                    </Border.Effect>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="Speed" Margin="0,0,5,0"/>
+                        <ctrls:ScalarBox Minimum="-1000" Maximum="1000" Value="{Binding PlaybackSpeed}" MinWidth="96"/>
+                        <ToggleButton Width="26" Height="24" Padding="0,6" Background="Transparent" BorderThickness="0"
+                                      Click="OnPlayAnimation_ToggleButton_Click" Focusable="False"
+                                      Margin="5,0" x:Name="playToggleButton">
+                            <Path Stretch="Uniform">
+                                <Path.Style>
+                                    <Style TargetType="{x:Type Path}">
+                                        <Setter Property="Fill" Value="{StaticResource Editor.OrangeBrush}"/>
+                                        <Setter Property="Opacity" Value="0.7"/>
+                                        <Setter Property="Margin" Value="2,0,0,0"/>
+                                        <Setter Property="Data" Value="M 0,0.167 Q 0,0 0.141,0.088 L 0.659,0.412 Q 0.8,0.5 0.659,0.588 L 0.141,0.912 Q 0,1 0,0.833 Z"/>
+                                        <Setter Property="ToolTip" Value="Play animation (Space)"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource Editor.RedBrush}"/>
+                                                <Setter Property="Opacity" Value="1"/>
+                                                <Setter Property="Margin" Value="0.5"/>
+                                                <Setter Property="Data" Value="M 0.1,0 L 0.9,0 Q 1,0 1,0.1 L 1,0.9 Q 1,1 0.9,1 L 0.1,1 Q 0,1 0,0.9 L 0,0.1 Q 0,0 0.1,0 Z"/>
+                                                <Setter Property="ToolTip" Value="Stop animation (Space)"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </ToggleButton>
+                    </StackPanel>
+                </Border>
+                <Border BorderThickness="1" d:BorderBrush="#ffbc9cc6" Opacity="0.5" Margin="0,32,0,0" IsHitTestVisible="False">
+                    <Border.Style>
+                        <Style TargetType="{x:Type Border}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFocused, ElementName=curveView}" Value="True">
+                                    <Setter Property="BorderBrush" Value="Moccasin"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
             </Grid>
         </Border>
     </Grid>

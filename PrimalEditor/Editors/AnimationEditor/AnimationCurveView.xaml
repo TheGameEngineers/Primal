@@ -8,7 +8,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:PrimalEditor.Editors"
-             mc:Ignorable="d" x:Name="Root"
+             mc:Ignorable="d" x:Name="Root" Focusable="True"
+             PreviewMouseDown="OnPreviewMouseDown" PreviewMouseWheel="OnPreviewMouseWheel"
              d:DesignHeight="450" d:DesignWidth="800">
     <UserControl.Resources>
         <local:PointsToGeometryConverter x:Key="PointsToGeometryConverter" />
@@ -23,7 +24,7 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
-                <RowDefinition Height="30" />
+                <RowDefinition x:Name="XAxisRow" Height="30" />
             </Grid.RowDefinitions>
 
             <!-- Y-Axis Strip -->
@@ -139,8 +140,43 @@
             </Grid>
             
             <!-- X-Axis Strip -->
-            <local:XAxisElement x:Name="XAxisVisual" Grid.Row="1" Grid.Column="1" ClipToBounds="True" />
+            <Grid Grid.Row="1" Grid.Column="1" Background="Transparent" ClipToBounds="True" MouseLeftButtonDown="OnXAxisMouseLeftButtonDown">
+                <local:XAxisElement x:Name="XAxisVisual" IsHitTestVisible="False" />
+            </Grid>
             <Border BorderBrush="DimGray" BorderThickness="1" Grid.Row="0" Grid.Column="1" Margin="-1,0,0,-1" IsHitTestVisible="False"/>
+            
+            <!-- Frame Slider -->
+            <Grid Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" ClipToBounds="True">
+                <Grid.Resources>
+                    <SolidColorBrush x:Key="SliderBrush" Color="#ff4f7cdd"/>
+                </Grid.Resources>
+                <!-- Width="120" with Margin="-60,0,0,0" keeps both the line and variable-width
+                     label centered on TranslateTransform.X; null Background stays click-through -->
+                <Grid x:Name="FrameSlider" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="120" Margin="-60,0,0,0" Cursor="SizeWE"
+                      MouseLeftButtonDown="OnSliderMouseLeftButtonDown" MouseMove="OnSliderMouseMove" MouseLeftButtonUp="OnSliderMouseLeftButtonUp"
+                      LostMouseCapture="OnSliderLostMouseCapture" MouseWheel="OnPlotMouseWheel">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="{Binding Height, ElementName=XAxisRow}" />
+                    </Grid.RowDefinitions>
+                    <Grid.RenderTransform>
+                        <TranslateTransform X="{Binding SliderPositionX, ElementName=Root}" d:X="100"/>
+                    </Grid.RenderTransform>
+
+                    <!-- Vertical Line (9px transparent hit target around a crisp 1px line) -->
+                    <Grid Grid.Row="0" Grid.RowSpan="2" Width="9" Margin="0,0,0,20" HorizontalAlignment="Center" Background="Transparent">
+                        <Rectangle Width="1" HorizontalAlignment="Center" Fill="{StaticResource SliderBrush}" IsHitTestVisible="False" />
+                    </Grid>
+
+                    <!-- Bottom Frame Number Handle -->
+                    <Path   Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Top" Data="M10,5 L20,15 0,15" Fill="{StaticResource SliderBrush}" IsHitTestVisible="False" />
+                    <Border Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Height="18" MinWidth="26" Margin="0,0,0,2"
+                            Padding="5,0" CornerRadius="2" Background="{StaticResource SliderBrush}">
+                        <TextBlock Text="{Binding CurrentFrame, ElementName=Root}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   FontSize="11" FontWeight="SemiBold" Foreground="White" d:Text="20"/>
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

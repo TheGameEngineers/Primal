@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Numerics;
 using System.Text;
-using System.Windows.Media.Imaging;
 
 namespace PrimalEditor.Content;
 

@@ -108,6 +108,57 @@ class AnimationEditor : ViewModelBase, IAssetEditor
     private readonly ObservableCollection<ChartSeries> _series = [];
     public ReadOnlyObservableCollection<ChartSeries> Series { get; }
 
+    public int CurrentFrame
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public double PlaybackSpeed
+    {
+        get;
+        set
+        {
+            if (!field.IsTheSameAs(value))
+            {
+                field = value;
+                OnPropertyChanged();
+            }
+        }
+    } = 1.0;
+
+    public void SetCurrentFrame(TimeSpan time, int startFrame)
+    {
+        if (Animation is not { FrameCount: > 0 } animation ||
+            !float.IsFinite(animation.FramesPerSecond) || animation.FramesPerSecond <= 0 ||
+            !double.IsFinite(PlaybackSpeed))
+        {
+            return;
+        }
+
+        var framePosition = startFrame + time.TotalSeconds * PlaybackSpeed * animation.FramesPerSecond;
+        if (!double.IsFinite(framePosition))
+        {
+            return;
+        }
+
+        var wrappedFrame = framePosition % animation.FrameCount;
+        if (wrappedFrame < 0)
+        {
+            wrappedFrame += animation.FrameCount;
+        }
+
+        var roundedFrame = (int)Math.Round(wrappedFrame);
+        CurrentFrame = roundedFrame == animation.FrameCount ? 0 : roundedFrame;
+    }
+
     public void ShowChannelsForJoint(int jointIndex, AnimationChannels channels)
     {
         _series.Clear();

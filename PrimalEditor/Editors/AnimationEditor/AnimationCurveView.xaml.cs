@@ -7,7 +7,6 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
-using System.Net;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -147,7 +146,9 @@ class PlotGridElement : FrameworkElement
     public double OffsetY { get; set; }
     public double TargetVerticalGridSpacing { get; set; } = 50.0;
     public double TargetHorizontalGridSpacing { get; set; } = 50.0;
+    public int MaxFrame { get; set; } = int.MaxValue;
     public Pen GridPen { get; set; } = new(new SolidColorBrush(Colors.DimGray), 1.0);
+    public Brush OutOfRangeBrush { get; set; } = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0));
 
     public Brush GridBrush
     {
@@ -162,11 +163,32 @@ class PlotGridElement : FrameworkElement
         }
     }
 
+    public PlotGridElement()
+    {
+        GridPen.Brush.Freeze();
+        GridPen.Freeze();
+        OutOfRangeBrush.Freeze();
+    }    
+
     protected override void OnRender(DrawingContext dc)
     {
         var w = ActualWidth;
         var h = ActualHeight;
         if (w <= 0 || h <= 0 || ScaleX <= 0 || ScaleY <= 0) return;
+
+        // Darken negative ticks (< 0) and ticks beyond MaxFrame (> frameCount)
+        var zeroX = ChartMath.Snap(OffsetX);
+        if (zeroX > 0)
+            dc.DrawRectangle(OutOfRangeBrush, null, new(0, 0, Math.Min(zeroX, w), h));
+
+        if (MaxFrame < int.MaxValue)
+        {
+            var maxX = ChartMath.Snap(OffsetX + (double)MaxFrame * ScaleX);
+            // Clamp against zeroX too so a negative MaxFrame never double-darkens
+            var rightStart = Math.Max(0.0, Math.Max(zeroX, maxX));
+            if (rightStart < w)
+                dc.DrawRectangle(OutOfRangeBrush, null, new(rightStart, 0, w - rightStart, h));
+        }
 
         // Vertical grid lines: 10-tick intervals when zoomed in,
         // multiples of 10 (~50px apart) when zoomed out
@@ -254,9 +276,6 @@ class XAxisElement : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var typeface = new Typeface("Segoe UI");
 
-        // Top axis baseline
-        //dc.DrawLine(TickPen, new(0, 0.5), new(w, 0.5));
-
         var majorStep = ChartMath.GetHorizontalTickStep(ScaleX, TargetVerticalGridSpacing);
         var firstTick = (int)Math.Floor(-OffsetX / ScaleX);
         var lastTick = (int)Math.Ceiling((w - OffsetX) / ScaleX);
@@ -314,10 +333,6 @@ class YAxisElement : FrameworkElement
 
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var typeface = new Typeface("Segoe UI");
-
-        // Right axis baseline
-        //var axisX = ChartMath.Snap(w - 1);
-        //dc.DrawLine(TickPen, new(axisX, 0), new(axisX, h));
 
         var stepY = ChartMath.GetNiceStep(ScaleY, TargetHorizontalGridSpacing);
         var yMax = OffsetY / ScaleY;
@@ -501,6 +516,23 @@ partial class AnimationCurveView : UserControl
     DependencyProperty.Register(nameof(MarkersOpacity), typeof(double), typeof(AnimationCurveView),
         new PropertyMetadata(0.0));
 
+    public static readonly DependencyProperty CurrentFrameProperty =
+    DependencyProperty.Register(nameof(CurrentFrame), typeof(int), typeof(AnimationCurveView),
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+            OnCurrentFrameChanged, CoerceCurrentFrame));
+
+    public static readonly DependencyProperty MinFrameProperty =
+        DependencyProperty.Register(nameof(MinFrame), typeof(int), typeof(AnimationCurveView),
+            new PropertyMetadata(0, OnFrameBoundsChanged));
+
+    public static readonly DependencyProperty MaxFrameProperty =
+        DependencyProperty.Register(nameof(MaxFrame), typeof(int), typeof(AnimationCurveView),
+            new PropertyMetadata(int.MaxValue, OnFrameBoundsChanged));
+
+    public static readonly DependencyProperty SliderPositionXProperty =
+        DependencyProperty.Register(nameof(SliderPositionX), typeof(double), typeof(AnimationCurveView),
+            new PropertyMetadata(10.5));
+
     internal IEnumerable<ChartSeries> SeriesSource
     {
         get => (IEnumerable<ChartSeries>)GetValue(SeriesSourceProperty);
@@ -549,6 +581,30 @@ partial class AnimationCurveView : UserControl
         set => SetValue(MarkersOpacityProperty, value);
     }
 
+    public int CurrentFrame
+    {
+        get => (int)GetValue(CurrentFrameProperty);
+        set => SetValue(CurrentFrameProperty, value);
+    }
+
+    public int MinFrame
+    {
+        get => (int)GetValue(MinFrameProperty);
+        set => SetValue(MinFrameProperty, value);
+    }
+
+    public int MaxFrame
+    {
+        get => (int)GetValue(MaxFrameProperty);
+        set => SetValue(MaxFrameProperty, value);
+    }
+
+    public double SliderPositionX
+    {
+        get => (double)GetValue(SliderPositionXProperty);
+        private set => SetValue(SliderPositionXProperty, value);
+    }
+
     public MatrixTransform DataToScreenTransform { get; } = new();
 
     private double _scaleX = 5.0;
@@ -560,11 +616,20 @@ partial class AnimationCurveView : UserControl
     private Point _lastMousePos;
     private bool _hasAutoFittedY;
     private Cursor _defaultCursor;
+
+    private bool _isDraggingSlider;
+    private double _sliderDragOffsetX;
+
     public AnimationCurveView()
     {
         InitializeComponent();
         _scaleX = Math.Clamp(DefaultTickSpacing, MinTickSpacing, MaxTickSpacing);
+        UpdateSliderPosition();
     }
+
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e) => Focus();
+
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e) => Focus();
 
     private static void OnLayoutParameterChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -630,6 +695,32 @@ partial class AnimationCurveView : UserControl
             AutoFitVerticalRange();
     }
 
+    private static void OnCurrentFrameChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {        
+        if (d is not AnimationCurveView ctrl) return;
+
+        // NOTE: KeepSliderCentered can be used as a more expensive alternative.
+        if (ctrl.PageSliderIntoView((int)e.OldValue, (int)e.NewValue))
+            ctrl.UpdateViewport();
+        else
+            ctrl.UpdateSliderPosition();
+    }
+
+    private static void OnFrameBoundsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not AnimationCurveView ctrl) return;
+        ctrl.CoerceValue(CurrentFrameProperty);
+        ctrl.UpdateViewport();
+    }
+
+    private static object CoerceCurrentFrame(DependencyObject d, object baseValue)
+    {
+        if (d is not AnimationCurveView ctrl) return baseValue;
+        var min = Math.Min(ctrl.MinFrame, ctrl.MaxFrame);
+        var max = Math.Max(ctrl.MinFrame, ctrl.MaxFrame);
+        return Math.Clamp((int)baseValue, min, max);
+    }
+
     private void OnPlotSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!_hasAutoFittedY && PlotHost.ActualHeight > 0)
@@ -689,7 +780,7 @@ partial class AnimationCurveView : UserControl
         var start = MinTickSpacingForMarkers * 0.5;
         var end = MinTickSpacingForMarkers;
         var scale = double.Clamp(_scaleX, start, end);
-        var opacity = scale/start - 1;
+        var opacity = scale / start - 1;
         // Set opacity to exactly 0 for XAML visibility trigger to work.
         MarkersOpacity = opacity.IsTheSameAs(0) ? 0 : opacity;
 
@@ -697,6 +788,7 @@ partial class AnimationCurveView : UserControl
         GridVisual.ScaleY = _scaleY;
         GridVisual.OffsetX = _offsetX;
         GridVisual.OffsetY = _offsetY;
+        GridVisual.MaxFrame = MaxFrame - 1;
         GridVisual.InvalidateVisual();
 
         XAxisVisual.ScaleX = _scaleX;
@@ -710,6 +802,8 @@ partial class AnimationCurveView : UserControl
         CrosshairVisual.ScaleX = _scaleX;
         CrosshairVisual.OffsetX = _offsetX;
         CrosshairVisual.InvalidateVisual();
+
+        UpdateSliderPosition();
     }
 
     private void OnPlotMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -796,5 +890,136 @@ partial class AnimationCurveView : UserControl
         _scaleX = Math.Clamp(DefaultTickSpacing, MinTickSpacing, MaxTickSpacing);
         _offsetX = 10.0;
         AutoFitVerticalRange();
+    }
+
+    /// <summary>
+    /// Scrolls the chart grid horizontally to keep the slider centered once it
+    /// crosses the center line while advancing forward or backward.
+    /// Returns true if the viewport offset changed.
+    /// </summary>
+    private bool KeepSliderCentered(int previousFrame, int currentFrame)
+    {
+        if (_isDraggingSlider || _isPanning || PlotHost.ActualWidth <= 0 || _scaleX <= 0)
+            return false;
+
+        var width = PlotHost.ActualWidth;
+        var centerX = width * 0.5;
+        var oldScreenX = _offsetX + previousFrame * _scaleX;
+        var newScreenX = _offsetX + currentFrame * _scaleX;
+
+        // Small tolerance keeps the slider locked at center despite floating-point drift
+        const double epsilon = 0.5;
+
+        var movingForward = currentFrame > previousFrame;
+        var movingBackward = currentFrame < previousFrame;
+
+        var shouldCenterForward = movingForward && newScreenX > centerX &&
+                                  (oldScreenX <= centerX + epsilon || newScreenX > width);
+
+        var shouldCenterBackward = movingBackward && newScreenX < centerX &&
+                                   (oldScreenX >= centerX - epsilon || newScreenX < 0);
+
+        if (!shouldCenterForward && !shouldCenterBackward)
+            return false;
+
+        _offsetX = centerX - currentFrame * _scaleX;
+        return true;
+    }
+
+    /// <summary>
+    /// Flips the chart horizontally by one page when the slider reaches either
+    /// side margin (or goes off-screen), placing it on the opposite side.
+    /// Returns true if the viewport offset changed.
+    /// </summary>
+    private bool PageSliderIntoView(int previousFrame, int currentFrame, double pageMargin = 20.0)
+    {
+        if (_isDraggingSlider || _isPanning || PlotHost.ActualWidth <= 0 || _scaleX <= 0)
+            return false;
+
+        var width = PlotHost.ActualWidth;
+        var margin = Math.Min(pageMargin, width * 0.25);
+        var leftEdge = margin;
+        var rightEdge = width - margin;
+
+        var screenX = _offsetX + currentFrame * _scaleX;
+        var movingForward = currentFrame > previousFrame;
+        var movingBackward = currentFrame < previousFrame;
+
+        double targetOffsetX;
+
+        if (movingForward && (screenX >= rightEdge || screenX < 0))
+        {
+            // Reached right margin (or scrolled off the left): place slider at leftEdge
+            targetOffsetX = leftEdge - currentFrame * _scaleX;
+        }
+        else if (movingBackward && (screenX <= leftEdge || screenX > width))
+        {
+            // Reached left margin (or scrolled off the right): place slider at rightEdge
+            targetOffsetX = rightEdge - currentFrame * _scaleX;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (_offsetX.IsTheSameAs(targetOffsetX))
+            return false;
+
+        _offsetX = targetOffsetX;
+        return true;
+    }
+
+    private void UpdateSliderPosition()
+    {
+        // Matches ChartMath.Snap in PlotGridElement and XAxisElement so the 1px line
+        // aligns directly on the exact same pixel column as the tick and grid line.
+        SliderPositionX = ChartMath.Snap(_offsetX + CurrentFrame * _scaleX);
+    }
+
+    private void OnSliderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingSlider = true;
+        var mouse = e.GetPosition(PlotHost);
+        var sliderScreenX = _offsetX + CurrentFrame * _scaleX;
+        _sliderDragOffsetX = mouse.X - sliderScreenX;
+        FrameSlider.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnSliderMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingSlider) return;
+
+        var adjustedX = e.GetPosition(PlotHost).X - _sliderDragOffsetX;
+        CurrentFrame = (int)Math.Round((adjustedX - _offsetX) / _scaleX);
+    }
+
+    private void OnSliderMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingSlider) return;
+        _isDraggingSlider = false;
+        FrameSlider.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void OnSliderLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        _isDraggingSlider = false;
+    }
+
+    private void OnXAxisMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var mouseX = e.GetPosition(PlotHost).X;
+
+        _isDraggingSlider = true;
+        CurrentFrame = (int)Math.Round((mouseX - _offsetX) / _scaleX);
+
+        if (FrameSlider.CaptureMouse())
+            _sliderDragOffsetX = 0;
+        else
+            _isDraggingSlider = false;
+
+        e.Handled = true;
+
     }
 }
